@@ -53,8 +53,8 @@ Tie-breakers:
 
 	nonEntrySkills = `
 ## Skills that are not entry points
-coding-discipline, designing-interfaces and test-driven-development are never
-entry skills. The entry skills load them at the step that needs them.
+coding-discipline, designing-interfaces, designing-top-down and
+test-driven-development are never entry skills. The entry skills load them at the step that needs them.
 
 For every skill named in <skills>, the table decides the entry. Their
 descriptions in <available-skills> only say when a step inside another skill
@@ -104,7 +104,8 @@ Follow-ups:
   planning — load the skill it names.
 - Apply each fix approved in addressing-findings through
   using-software-specialists' Implementation phase: coding-discipline,
-  test-driven-development, and designing-interfaces when an interface changes.
+  designing-top-down, test-driven-development, and designing-interfaces when an
+  interface changes.
 - Load a skill only when its text is not already in this conversation — a
   routed request or a /<skill> command for a skill already loaded means
   following that copy, not loading it again.
@@ -134,7 +135,7 @@ type route struct {
 }
 
 var routes = []route{
-	{wants: `A skill they named ("use brainstorm", "run analyze-code"), or a message that starts with /<skill-name> ("/research how does Load work") — a request to use that skill on the rest of the message. If it is coding-discipline, designing-interfaces or test-driven-development, route with the rows below and load the named skill at its step`, load: "that skill"},
+	{wants: `A skill they named ("use brainstorm", "run analyze-code"), or a message that starts with /<skill-name> ("/research how does Load work") — a request to use that skill on the rest of the message. If it is coding-discipline, designing-interfaces, designing-top-down or test-driven-development, route with the rows below and load the named skill at its step`, load: "that skill"},
 	{wants: "The knowledge base written to or audited — ingest, update, lint, write a manual", load: skills.KnowledgeBase, needKB: true},
 	{wants: "Findings already reported worked through one at a time — an analyze-code report, PR review comments, an audit or issue list", load: skills.AddressingFindings},
 	{wants: "A review of existing code — a diff, branch, PR, module; quality, security, tech debt", load: skills.AnalyzeCode},

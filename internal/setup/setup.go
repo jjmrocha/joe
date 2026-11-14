@@ -12,40 +12,30 @@ import (
 )
 
 func BuildIfNeeded(ctx context.Context, in io.Reader, out io.Writer) error {
-	dir, err := config.Dir()
-	if err != nil {
+	if err := ensureProfile(in, out); err != nil {
 		return err
 	}
 
+	return ensureCodingSkills(ctx, out)
+}
+
+func ensureProfile(in io.Reader, out io.Writer) error {
 	profilePath, err := config.ProfilePath(config.DefaultProfile)
 	if err != nil {
 		return err
 	}
 
-	if _, err = os.Stat(profilePath); err != nil {
-		if !errors.Is(err, fs.ErrNotExist) {
-			return err
-		}
-
-		if err = build(dir, in, out); err != nil {
-			return err
-		}
+	found, err := exists(profilePath)
+	if err != nil || found {
+		return err
 	}
 
-	codingSkillsDir, err := config.CodingSkillsDir()
+	dir, err := config.Dir()
 	if err != nil {
 		return err
 	}
 
-	if _, err = os.Stat(codingSkillsDir); err != nil {
-		if !errors.Is(err, fs.ErrNotExist) {
-			return err
-		}
-
-		return cloneSkills(ctx, out)
-	}
-
-	return nil
+	return build(dir, in, out)
 }
 
 func build(dir string, in io.Reader, out io.Writer) error {
@@ -66,4 +56,36 @@ func build(dir string, in io.Reader, out io.Writer) error {
 
 func createConfigDir(dir string) error {
 	return os.MkdirAll(dir, 0o750)
+}
+
+func ensureCodingSkills(ctx context.Context, out io.Writer) error {
+	codingSkillsDir, err := config.CodingSkillsDir()
+	if err != nil {
+		return err
+	}
+
+	found, err := exists(codingSkillsDir)
+	if err != nil {
+		return err
+	}
+
+	if !found {
+		return cloneSkills(ctx, out)
+	}
+
+	installed, err := skillsInstalled()
+	if err != nil || installed {
+		return err
+	}
+
+	return updateSkills(ctx, out)
+}
+
+func exists(path string) (bool, error) {
+	_, err := os.Stat(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return false, nil
+	}
+
+	return err == nil, err
 }

@@ -178,6 +178,7 @@ Loaded by the entry skills at the step that needs them, never as entry points.
 |---|---|
 | `coding-discipline` | Before any diff: names six LLM failure modes and their counters |
 | `designing-interfaces` | Before a new or widened interface: a contract (what, where, interface, use); sent back if it breaks one of ten interface principles |
+| `designing-top-down` | During implementation: the top function first, as real code calling stubs, then each stub in turn |
 | `test-driven-development` | During implementation: red, green, refactor |
 | `writing-unit-tests` | By TDD, or as an entry for tests only |
 | `style-checker` | As the style lens of `analyze-code` |
@@ -185,17 +186,15 @@ Loaded by the entry skills at the step that needs them, never as entry points.
 
 ### Your own skills
 
-List extra skills by name in the profile's `skills`; joe loads each from `~/.config/joe/skills/<name>/SKILL.md`. A name colliding with one of joe's twelve is rejected. Your skills are routed by their description when it fits a request better than any table row.
+List extra skills by name in the profile's `skills`; joe loads each from `~/.config/joe/skills/<name>/SKILL.md`. A name colliding with one of joe's thirteen is rejected. Your skills are routed by their description when it fits a request better than any table row.
 
 ### Updating the skills
 
-joe loads its twelve skills from `~/.config/joe/coding-skills/<name>/SKILL.md` and never updates the clone itself:
+joe loads its thirteen skills from `~/.config/joe/coding-skills/<name>/SKILL.md`. At startup, when the clone lacks one of them, joe pulls it once; a failed pull stops joe with `update skills: …`. Otherwise joe leaves the clone alone, so pull yourself to get newer versions of skills it already has:
 
 ```bash
 git -C ~/.config/joe/coding-skills pull
 ```
-
-A newer joe can need a skill an older clone lacks; pull after upgrading.
 
 ---
 
@@ -391,7 +390,7 @@ joe validates the whole profile before the session opens and lists every fault a
 | Message | Cause | Fix |
 |---|---|---|
 | `skill folder not found: …` | A skill is missing from `coding-skills/`, or an extra from `skills/` | After upgrading joe, `git -C ~/.config/joe/coding-skills pull`. Otherwise restore it, or delete `coding-skills/` to re-clone. All missing ones are listed |
-| `skill is one of joe's own` | `skills` names one of joe's twelve | Remove it from `skills` |
+| `skill is one of joe's own` | `skills` names one of joe's thirteen | Remove it from `skills` |
 | `clone skills: …` | First-run clone failed; git's message is above it | Check network and `git`, run joe again. Only the clone is retried |
 | `profile not found` | `joe <name>` with no `<name>.json` | Create it; only `default.json` is written for you |
 | `profile name is not a bare name` | Name has characters other than letters, digits, `-`, `_` | Rename the profile |

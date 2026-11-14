@@ -9,9 +9,13 @@ import (
 	"path/filepath"
 
 	"github.com/jjmrocha/joe/internal/config"
+	"github.com/jjmrocha/joe/internal/skills"
 )
 
-var skillsRepo = "https://github.com/jjmrocha/coding-skills.git"
+var (
+	skillsRepo      = "https://github.com/jjmrocha/coding-skills.git"
+	skillsInstalled = skills.Installed
+)
 
 func createSkillsDir() error {
 	dir, err := config.SkillsDir()
@@ -49,6 +53,25 @@ func cloneSkills(ctx context.Context, out io.Writer) error {
 		_ = os.RemoveAll(tmp)
 
 		return fmt.Errorf("clone skills: %w", err)
+	}
+
+	return nil
+}
+
+func updateSkills(ctx context.Context, out io.Writer) error {
+	target, err := config.CodingSkillsDir()
+	if err != nil {
+		return fmt.Errorf("update skills: %w", err)
+	}
+
+	_, _ = fmt.Fprintf(out, "Updating skills in %s …\n", target)
+
+	cmd := exec.CommandContext(ctx, "git", "-C", target, "pull", "--quiet", "--ff-only") //nolint:gosec // fixed git subcommand; the target is joe's own skills folder
+	cmd.Stdout = out
+	cmd.Stderr = os.Stderr
+
+	if err := cmd.Run(); err != nil {
+		return fmt.Errorf("update skills: %w", err)
 	}
 
 	return nil

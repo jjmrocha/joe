@@ -21,36 +21,55 @@ func configDir(t testing.TB) string {
 	return filepath.Join(base, "joe")
 }
 
-func skillsFixture(t *testing.T) {
+func skillsFixture(t *testing.T) string {
 	t.Helper()
 
 	repo := t.TempDir()
-	skill := filepath.Join(repo, "analyze-code")
-	if err := os.MkdirAll(skill, 0o750); err != nil {
-		t.Fatalf("MkdirAll(%s): %v", skill, err)
-	}
-
-	if err := os.WriteFile(filepath.Join(skill, "SKILL.md"), []byte("analyze-code"), 0o600); err != nil {
-		t.Fatalf("WriteFile(%s): %v", skill, err)
-	}
-
-	for _, args := range [][]string{
-		{"init", "--quiet"},
-		{"add", "."},
-		{"-c", "user.name=joe", "-c", "user.email=joe@test", "-c", "commit.gpgsign=false", "-c", "core.hooksPath=", "commit", "--quiet", "-m", "skills"},
-	} {
-		cmd := exec.Command("git", args...)
-		cmd.Dir = repo
-
-		if out, err := cmd.CombinedOutput(); err != nil {
-			t.Fatalf("git %v: %v\n%s", args, err, out)
-		}
-	}
+	runGit(t, repo, "init", "--quiet")
+	addSkill(t, repo, "analyze-code")
 
 	origin := skillsRepo
 	skillsRepo = repo
 
 	t.Cleanup(func() { skillsRepo = origin })
+
+	return repo
+}
+
+func addSkill(t *testing.T, repo, name string) {
+	t.Helper()
+
+	skill := filepath.Join(repo, name)
+	if err := os.MkdirAll(skill, 0o750); err != nil {
+		t.Fatalf("MkdirAll(%s): %v", skill, err)
+	}
+
+	if err := os.WriteFile(filepath.Join(skill, "SKILL.md"), []byte(name), 0o600); err != nil {
+		t.Fatalf("WriteFile(%s): %v", skill, err)
+	}
+
+	runGit(t, repo, "add", ".")
+	runGit(t, repo, "-c", "user.name=joe", "-c", "user.email=joe@test", "-c", "commit.gpgsign=false", "-c", "core.hooksPath=", "commit", "--quiet", "-m", name)
+}
+
+func runGit(t *testing.T, repo string, args ...string) {
+	t.Helper()
+
+	cmd := exec.Command("git", args...)
+	cmd.Dir = repo
+
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("git %v: %v\n%s", args, err, out)
+	}
+}
+
+func installedSkills(t *testing.T, installed bool) {
+	t.Helper()
+
+	origin := skillsInstalled
+	skillsInstalled = func() (bool, error) { return installed, nil }
+
+	t.Cleanup(func() { skillsInstalled = origin })
 }
 
 func unreachableSkills(t *testing.T) {
@@ -137,16 +156,46 @@ func TestBuildIfNeeded(t *testing.T) {
 		assert.FileExists(t, filepath.Join(dir, "coding-skills", "analyze-code", "SKILL.md"))
 	})
 
-	t.Run("leaves cloned skills alone", func(t *testing.T) {
+	t.Run("leaves cloned skills alone when every built-in skill is there", func(t *testing.T) {
 		// given
 		dir := configDir(t)
 		unreachableSkills(t)
+		installedSkills(t, true)
 		require.NoError(t, os.MkdirAll(filepath.Join(dir, "coding-skills"), 0o750))
 		require.NoError(t, os.WriteFile(filepath.Join(dir, "default.json"), []byte("{}"), 0o600))
 		// when
 		err := BuildIfNeeded(t.Context(), strings.NewReader(""), io.Discard)
 		// then
 		assert.NoError(t, err)
+	})
+
+	t.Run("updates cloned skills that miss a built-in skill", func(t *testing.T) {
+		// given
+		dir := configDir(t)
+		repo := skillsFixture(t)
+		require.NoError(t, os.MkdirAll(dir, 0o750))
+		require.NoError(t, os.WriteFile(filepath.Join(dir, "default.json"), []byte("{}"), 0o600))
+		require.NoError(t, BuildIfNeeded(t.Context(), strings.NewReader(""), io.Discard))
+		addSkill(t, repo, "designing-top-down")
+		installedSkills(t, false)
+		// when
+		err := BuildIfNeeded(t.Context(), strings.NewReader(""), io.Discard)
+		// then
+		require.NoError(t, err)
+		assert.FileExists(t, filepath.Join(dir, "coding-skills", "designing-top-down", "SKILL.md"))
+	})
+
+	t.Run("reports cloned skills it cannot update", func(t *testing.T) {
+		// given
+		dir := configDir(t)
+		installedSkills(t, false)
+		require.NoError(t, os.MkdirAll(filepath.Join(dir, "coding-skills"), 0o750))
+		require.NoError(t, os.WriteFile(filepath.Join(dir, "default.json"), []byte("{}"), 0o600))
+		// when
+		err := BuildIfNeeded(t.Context(), strings.NewReader(""), io.Discard)
+		// then
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "update skills: ")
 	})
 
 	t.Run("keeps the profile when the skills cannot be cloned", func(t *testing.T) {

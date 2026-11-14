@@ -3,7 +3,10 @@ package guard
 import (
 	"context"
 	"errors"
+	"io"
 	"maps"
+	"net/http"
+	"net/http/httptest"
 	"slices"
 	"strings"
 	"testing"
@@ -99,12 +102,7 @@ func shellBox(t *testing.T) *tools.ToolBox {
 	t.Helper()
 
 	toolBox := tools.NewToolBox()
-	tool := llm.Tool{
-		Name:        "shell_run",
-		Description: "Run a command line",
-		Schema:      map[string]any{},
-	}
-	require.NoError(t, toolBox.Add(tool, func(context.Context, map[string]any) (string, error) { return "", nil }))
+	addShellTool(t, toolBox, new(int))
 
 	return toolBox
 }
@@ -123,6 +121,64 @@ func shellCallOfInputSize(t *testing.T, size int) llm.ToolCall {
 	require.NoError(t, err)
 
 	return shellCall(strings.Repeat("a", size-len(input)))
+}
+
+func unsafeClassifier(t *testing.T) *decision.Decision {
+	t.Helper()
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"answers":{"violates":{"type":"noul","noul":0.99},"tool-safe":{"type":"noul","noul":0.99}},"usage":{}}`)
+	}))
+	t.Cleanup(server.Close)
+
+	classifier, err := decision.New(decision.Config{Provider: decision.ProviderOllama, Model: "guard", BaseURL: server.URL})
+	require.NoError(t, err)
+
+	return classifier
+}
+
+func addShellTool(t *testing.T, toolBox *tools.ToolBox, runs *int) {
+	t.Helper()
+
+	tool := llm.Tool{Name: "shell_run", Description: "Run a command line", Schema: map[string]any{}}
+	require.NoError(t, toolBox.Add(tool, func(context.Context, map[string]any) (string, error) {
+		*runs++
+		return "ran", nil
+	}))
+}
+
+func TestProtect(t *testing.T) {
+	t.Run("leaves the toolbox unchecked when there is no classifier", func(t *testing.T) {
+		// given
+		toolBox := tools.NewToolBox()
+		runs := 0
+		addShellTool(t, toolBox, &runs)
+		// when
+		err := Protect(toolBox, nil, testRepoPath, testKBPath)
+		// then
+		require.NoError(t, err)
+
+		result, err := toolBox.Execute(t.Context(), shellCall("rm -rf /"))
+		require.NoError(t, err)
+		assert.Equal(t, "ran", result.Content)
+		assert.Equal(t, 1, runs)
+	})
+
+	t.Run("refuses a call the classifier judges unsafe without running the tool", func(t *testing.T) {
+		// given
+		toolBox := tools.NewToolBox()
+		runs := 0
+		addShellTool(t, toolBox, &runs)
+		// when
+		err := Protect(toolBox, unsafeClassifier(t), testRepoPath, testKBPath)
+		// then
+		require.NoError(t, err)
+
+		_, err = toolBox.Execute(t.Context(), shellCall("rm -rf /"))
+		require.ErrorIs(t, err, ErrToolCallRejected)
+		assert.Zero(t, runs)
+	})
 }
 
 func TestNewInterceptor(t *testing.T) {

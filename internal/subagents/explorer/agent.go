@@ -51,20 +51,8 @@ func Register(ctx context.Context, manager *subagent.Manager, r Request) (closeF
 	// Initialize the toolbox
 	toolBox := tools.NewToolBox()
 
-	if r.Classifier != nil {
-		var interceptor tools.Interceptor
-
-		interceptor, err = guard.NewInterceptor(guard.Config{
-			Classifier: r.Classifier,
-			ToolBox:    toolBox,
-			RepoPath:   r.RepoPath,
-			KBPath:     r.KBPath,
-		})
-		if err != nil {
-			return nil, fmt.Errorf("guard: %w", err)
-		}
-
-		toolBox.SetInterceptor(interceptor)
+	if err = guard.Protect(toolBox, r.Classifier, r.RepoPath, r.KBPath); err != nil {
+		return nil, fmt.Errorf("guard: %w", err)
 	}
 
 	// Register tools

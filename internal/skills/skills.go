@@ -3,6 +3,7 @@ package skills
 import (
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"slices"
 
@@ -17,6 +18,7 @@ const (
 	Brainstorm               = "brainstorm"
 	CodingDiscipline         = "coding-discipline"
 	DesigningInterfaces      = "designing-interfaces"
+	DesigningTopDown         = "designing-top-down"
 	GuidingManualTesting     = "guiding-manual-testing"
 	KnowledgeBase            = "knowledge-base"
 	Research                 = "research"
@@ -32,6 +34,7 @@ var skillNames = []string{
 	Brainstorm,
 	CodingDiscipline,
 	DesigningInterfaces,
+	DesigningTopDown,
 	GuidingManualTesting,
 	KnowledgeBase,
 	Research,
@@ -90,4 +93,16 @@ func LoadBuiltIn(names ...string) (*toolkitskills.Collection, error) {
 	}
 
 	return skillCollection, nil
+}
+
+func Installed() (bool, error) {
+	codingSkillsDir, err := config.CodingSkillsDir()
+	if err != nil {
+		return false, err
+	}
+
+	return fn.All(skillNames, func(skillName string) bool {
+		info, statErr := os.Stat(filepath.Join(codingSkillsDir, skillName))
+		return statErr == nil && info.IsDir()
+	}), nil
 }

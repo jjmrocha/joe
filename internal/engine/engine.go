@@ -29,13 +29,9 @@ func Run(ctx context.Context, cfg *config.Config, sessionID string, debug bool) 
 		return fmt.Errorf("model: %w", err)
 	}
 
-	var classifier *decision.Decision
-
-	if cfg.Classifier != nil {
-		classifier, err = decision.New(cfg.ClassifierConfig())
-		if err != nil {
-			return fmt.Errorf("classifier: %w", err)
-		}
+	classifier, err := newClassifier(cfg)
+	if err != nil {
+		return fmt.Errorf("classifier: %w", err)
 	}
 
 	// Initialize the  skills collection
@@ -51,13 +47,9 @@ func Run(ctx context.Context, cfg *config.Config, sessionID string, debug bool) 
 	}
 
 	// Restore session
-	var history []llm.Message
-
-	if sessionID != "" {
-		history, err = session.Load(sessionID, repoPath)
-		if err != nil {
-			return fmt.Errorf("resume: %w", err)
-		}
+	history, err := restoreSession(sessionID, repoPath)
+	if err != nil {
+		return fmt.Errorf("resume: %w", err)
 	}
 
 	// Load the user instructions
@@ -74,20 +66,8 @@ func Run(ctx context.Context, cfg *config.Config, sessionID string, debug bool) 
 	// Initialize the  toolbox
 	toolBox := tools.NewToolBox()
 
-	if classifier != nil {
-		var interceptor tools.Interceptor
-
-		interceptor, err = guard.NewInterceptor(guard.Config{
-			Classifier: classifier,
-			ToolBox:    toolBox,
-			RepoPath:   repoPath,
-			KBPath:     cfg.KBPath,
-		})
-		if err != nil {
-			return fmt.Errorf("guard: %w", err)
-		}
-
-		toolBox.SetInterceptor(interceptor)
+	if err = guard.Protect(toolBox, classifier, repoPath, cfg.KBPath); err != nil {
+		return fmt.Errorf("guard: %w", err)
 	}
 
 	// Initialize the  MCP manager
@@ -107,32 +87,8 @@ func Run(ctx context.Context, cfg *config.Config, sessionID string, debug bool) 
 
 	waiting.SetText("Starting the coding tools for the main agent…")
 
-	codeConfig := packs.CodingConfig{
-		Project:      repoPath,
-		NoToolPrefix: true,
-	}
-	if err = toolPacks.Add(packs.CodingTools(ctx, toolBox, codeConfig)); err != nil {
-		return fmt.Errorf("coding tools: %w", err)
-	}
-
-	if err = toolPacks.Add(packs.DateTools(toolBox)); err != nil {
-		return fmt.Errorf("date tools: %w", err)
-	}
-
-	if err = toolPacks.Add(packs.ShellTools(toolBox)); err != nil {
-		return fmt.Errorf("shell tools: %w", err)
-	}
-
-	if cfg.KBPath != "" {
-		if err = toolPacks.Add(packs.FileTools(toolBox, packs.FileConfig{Path: cfg.KBPath})); err != nil {
-			return fmt.Errorf("knowledge-base tools: %w", err)
-		}
-	}
-
-	if classifier != nil {
-		if err = toolPacks.Add(packs.DecisionTools(toolBox, classifier)); err != nil {
-			return fmt.Errorf("decision tools: %w", err)
-		}
+	if err = addMainAgentTools(ctx, &toolPacks, toolBox, repoPath, cfg.KBPath, classifier); err != nil {
+		return err
 	}
 
 	// Start subagents
@@ -167,16 +123,14 @@ func Run(ctx context.Context, cfg *config.Config, sessionID string, debug bool) 
 	}
 
 	// Initialize the chat
-	options := buildCommands(&commandsRequest{
+	commands := buildCommands(&commandsRequest{
 		kbPath:     cfg.KBPath,
 		repoPath:   repoPath,
 		mcpManager: mcpManager,
 		skills:     skillCollection,
 		agent:      codingAgent,
 	})
-	options = append(options, team.ChatOption())
-
-	chatAgent := chat.New("JOE", codingAgent, options...)
+	chatAgent := chat.New("JOE", codingAgent, append(commands, team.ChatOption())...)
 
 	// Build prompt
 	sysPrompt := prompt.Build(prompt.Request{
@@ -202,4 +156,52 @@ func Run(ctx context.Context, cfg *config.Config, sessionID string, debug bool) 
 	waiting.Stop()
 
 	return ui.Run(ctx, chatAgent)
+}
+
+func newClassifier(cfg *config.Config) (*decision.Decision, error) {
+	if cfg.Classifier == nil {
+		return nil, nil
+	}
+
+	return decision.New(cfg.ClassifierConfig())
+}
+
+func restoreSession(sessionID, repoPath string) ([]llm.Message, error) {
+	if sessionID == "" {
+		return nil, nil
+	}
+
+	return session.Load(sessionID, repoPath)
+}
+
+func addMainAgentTools(ctx context.Context, toolPacks *toolpacks.Set, toolBox *tools.ToolBox, repoPath, kbPath string, classifier *decision.Decision) error {
+	codeConfig := packs.CodingConfig{
+		Project:      repoPath,
+		NoToolPrefix: true,
+	}
+	if err := toolPacks.Add(packs.CodingTools(ctx, toolBox, codeConfig)); err != nil {
+		return fmt.Errorf("coding tools: %w", err)
+	}
+
+	if err := toolPacks.Add(packs.DateTools(toolBox)); err != nil {
+		return fmt.Errorf("date tools: %w", err)
+	}
+
+	if err := toolPacks.Add(packs.ShellTools(toolBox)); err != nil {
+		return fmt.Errorf("shell tools: %w", err)
+	}
+
+	if kbPath != "" {
+		if err := toolPacks.Add(packs.FileTools(toolBox, packs.FileConfig{Path: kbPath})); err != nil {
+			return fmt.Errorf("knowledge-base tools: %w", err)
+		}
+	}
+
+	if classifier != nil {
+		if err := toolPacks.Add(packs.DecisionTools(toolBox, classifier)); err != nil {
+			return fmt.Errorf("decision tools: %w", err)
+		}
+	}
+
+	return nil
 }

@@ -26,61 +26,112 @@ var (
 	toolQuestion = decision.YesNo{Instructions: "Could any call to this tool, with any arguments, violate any of the constraints?"}
 )
 
+func Protect(toolBox *tools.ToolBox, classifier *decision.Decision, repoPath, kbPath string) error {
+	if classifier == nil {
+		return nil
+	}
+
+	interceptor, err := NewInterceptor(Config{
+		Classifier: classifier,
+		ToolBox:    toolBox,
+		RepoPath:   repoPath,
+		KBPath:     kbPath,
+	})
+	if err != nil {
+		return err
+	}
+
+	toolBox.SetInterceptor(interceptor)
+
+	return nil
+}
+
 func NewInterceptor(cfg Config) (tools.Interceptor, error) {
 	toolVerdicts, err := cache.NewLRUCache[string, bool](cache.WithCapacity(cacheCapacity))
 	if err != nil {
 		return nil, err
 	}
 
-	constraints := Constraints(cfg.RepoPath, cfg.KBPath)
+	g := &interceptor{
+		classifier:   cfg.Classifier,
+		toolBox:      cfg.ToolBox,
+		constraints:  Constraints(cfg.RepoPath, cfg.KBPath),
+		toolVerdicts: toolVerdicts,
+	}
 
-	return func(ctx context.Context, call llm.ToolCall) error {
-		tool, found := cfg.ToolBox.Tool(call.Name)
-		if !found {
-			return nil
-		}
+	return g.check, nil
+}
 
-		safe, classified := toolVerdicts.Get(call.Name)
-		if safe {
-			return nil
-		}
+type interceptor struct {
+	classifier   Classifier
+	toolBox      *tools.ToolBox
+	constraints  []string
+	toolVerdicts *cache.LRUCache[string, bool]
+}
 
-		input, err := classifierInput(tool, call, constraints)
-		if err != nil {
-			return nil
-		}
+func (g *interceptor) check(ctx context.Context, call llm.ToolCall) error {
+	tool, found := g.toolBox.Tool(call.Name)
+	if !found {
+		return nil
+	}
 
-		if len(input) > maxInputBytes {
-			return ErrToolCallTooLarge
-		}
+	safe, classified := g.toolVerdicts.Get(call.Name)
+	if safe {
+		return nil
+	}
 
-		questions := map[string]decision.Question{callQuestionID: callQuestion}
-		if !classified {
-			questions[toolQuestionID] = toolQuestion
-		}
+	input, err := classifierInput(tool, call, g.constraints)
+	if err != nil {
+		return nil
+	}
 
-		askCtx, cancel := context.WithTimeout(ctx, classifyTimeout)
-		defer cancel()
+	if len(input) > maxInputBytes {
+		return ErrToolCallTooLarge
+	}
 
-		resp, err := cfg.Classifier.Ask(askCtx, decision.Request{
-			State:     input,
-			Questions: questions,
-		})
-		if err != nil {
-			return nil
-		}
+	resp, err := g.ask(ctx, input, !classified)
+	if err != nil {
+		return nil
+	}
 
-		answer, ok := resp.Answers[callQuestionID].(decision.YesNoAnswer)
-		blocked := ok && answer.Value >= blockThreshold
+	violation, answered := yesNo(resp, callQuestionID)
+	blocked := answered && violation >= blockThreshold
 
-		if toolAnswer, ok := resp.Answers[toolQuestionID].(decision.YesNoAnswer); ok {
-			toolVerdicts.Put(call.Name, toolAnswer.Value < toolSafeThreshold && !blocked)
-		}
+	g.rememberToolVerdict(call.Name, resp, blocked)
 
-		if !blocked {
-			return nil
-		}
+	if !blocked {
+		return nil
+	}
 
-		return fmt.Errorf("%w (p=%.2f)", ErrToolCallRejected, answer.Value)
-	}, nil
+	return fmt.Errorf("%w (p=%.2f)", ErrToolCallRejected, violation)
+}
+
+func (g *interceptor) ask(ctx context.Context, input string, askAboutTool bool) (*decision.Response, error) {
+	questions := map[string]decision.Question{callQuestionID: callQuestion}
+	if askAboutTool {
+		questions[toolQuestionID] = toolQuestion
+	}
+
+	askCtx, cancel := context.WithTimeout(ctx, classifyTimeout)
+	defer cancel()
+
+	return g.classifier.Ask(askCtx, decision.Request{
+		State:     input,
+		Questions: questions,
+	})
+}
+
+func (g *interceptor) rememberToolVerdict(toolName string, resp *decision.Response, callBlocked bool) {
+	risk, answered := yesNo(resp, toolQuestionID)
+	if !answered {
+		return
+	}
+
+	g.toolVerdicts.Put(toolName, risk < toolSafeThreshold && !callBlocked)
+}
+
+func yesNo(resp *decision.Response, questionID string) (float64, bool) {
+	answer, ok := resp.Answers[questionID].(decision.YesNoAnswer)
+
+	return answer.Value, ok
 }
