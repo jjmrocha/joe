@@ -66,7 +66,7 @@ func Run(ctx context.Context, cfg *config.Config, sessionID string, debug bool) 
 	// Initialize the  toolbox
 	toolBox := tools.NewToolBox()
 
-	if err = guard.Protect(toolBox, classifier, repoPath, cfg.KBPath); err != nil {
+	if err = guard.Protect(toolBox, classifier, guard.Paths{Repo: repoPath, KB: cfg.KBPath}); err != nil {
 		return fmt.Errorf("guard: %w", err)
 	}
 
@@ -87,7 +87,11 @@ func Run(ctx context.Context, cfg *config.Config, sessionID string, debug bool) 
 
 	waiting.SetText("Starting the coding tools for the main agent…")
 
-	if err = addMainAgentTools(ctx, &toolPacks, toolBox, repoPath, cfg.KBPath, classifier); err != nil {
+	if err = addMainAgentTools(ctx, &toolPacks, toolBox, &mainToolsRequest{
+		repoPath:   repoPath,
+		kbPath:     cfg.KBPath,
+		classifier: classifier,
+	}); err != nil {
 		return err
 	}
 
@@ -174,9 +178,15 @@ func restoreSession(sessionID, repoPath string) ([]llm.Message, error) {
 	return session.Load(sessionID, repoPath)
 }
 
-func addMainAgentTools(ctx context.Context, toolPacks *toolpacks.Set, toolBox *tools.ToolBox, repoPath, kbPath string, classifier *decision.Decision) error {
+type mainToolsRequest struct {
+	repoPath   string
+	kbPath     string
+	classifier *decision.Decision
+}
+
+func addMainAgentTools(ctx context.Context, toolPacks *toolpacks.Set, toolBox *tools.ToolBox, r *mainToolsRequest) error {
 	codeConfig := packs.CodingConfig{
-		Project:      repoPath,
+		Project:      r.repoPath,
 		NoToolPrefix: true,
 	}
 	if err := toolPacks.Add(packs.CodingTools(ctx, toolBox, codeConfig)); err != nil {
@@ -191,14 +201,14 @@ func addMainAgentTools(ctx context.Context, toolPacks *toolpacks.Set, toolBox *t
 		return fmt.Errorf("shell tools: %w", err)
 	}
 
-	if kbPath != "" {
-		if err := toolPacks.Add(packs.FileTools(toolBox, packs.FileConfig{Path: kbPath})); err != nil {
+	if r.kbPath != "" {
+		if err := toolPacks.Add(packs.FileTools(toolBox, packs.FileConfig{Path: r.kbPath})); err != nil {
 			return fmt.Errorf("knowledge-base tools: %w", err)
 		}
 	}
 
-	if classifier != nil {
-		if err := toolPacks.Add(packs.DecisionTools(toolBox, classifier)); err != nil {
+	if r.classifier != nil {
+		if err := toolPacks.Add(packs.DecisionTools(toolBox, r.classifier)); err != nil {
 			return fmt.Errorf("decision tools: %w", err)
 		}
 	}

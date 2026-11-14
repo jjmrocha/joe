@@ -26,17 +26,12 @@ var (
 	toolQuestion = decision.YesNo{Instructions: "Could any call to this tool, with any arguments, violate any of the constraints?"}
 )
 
-func Protect(toolBox *tools.ToolBox, classifier *decision.Decision, repoPath, kbPath string) error {
+func Protect(toolBox *tools.ToolBox, classifier *decision.Decision, paths Paths) error {
 	if classifier == nil {
 		return nil
 	}
 
-	interceptor, err := NewInterceptor(Config{
-		Classifier: classifier,
-		ToolBox:    toolBox,
-		RepoPath:   repoPath,
-		KBPath:     kbPath,
-	})
+	interceptor, err := newInterceptor(classifier, toolBox, paths)
 	if err != nil {
 		return err
 	}
@@ -46,16 +41,16 @@ func Protect(toolBox *tools.ToolBox, classifier *decision.Decision, repoPath, kb
 	return nil
 }
 
-func NewInterceptor(cfg Config) (tools.Interceptor, error) {
+func newInterceptor(c classifier, toolBox *tools.ToolBox, paths Paths) (tools.Interceptor, error) {
 	toolVerdicts, err := cache.NewLRUCache[string, bool](cache.WithCapacity(cacheCapacity))
 	if err != nil {
 		return nil, err
 	}
 
 	g := &interceptor{
-		classifier:   cfg.Classifier,
-		toolBox:      cfg.ToolBox,
-		constraints:  Constraints(cfg.RepoPath, cfg.KBPath),
+		classifier:   c,
+		toolBox:      toolBox,
+		constraints:  Constraints(paths.Repo, paths.KB),
 		toolVerdicts: toolVerdicts,
 	}
 
@@ -63,7 +58,7 @@ func NewInterceptor(cfg Config) (tools.Interceptor, error) {
 }
 
 type interceptor struct {
-	classifier   Classifier
+	classifier   classifier
 	toolBox      *tools.ToolBox
 	constraints  []string
 	toolVerdicts *cache.LRUCache[string, bool]
@@ -89,16 +84,14 @@ func (g *interceptor) check(ctx context.Context, call llm.ToolCall) error {
 		return ErrToolCallTooLarge
 	}
 
-	resp, err := g.ask(ctx, input, !classified)
+	resp, err := g.ask(ctx, input, questionsFor(classified))
 	if err != nil {
 		return nil
 	}
 
-	violation, answered := yesNo(resp, callQuestionID)
-	blocked := answered && violation >= blockThreshold
+	g.rememberToolVerdict(call.Name, resp)
 
-	g.rememberToolVerdict(call.Name, resp, blocked)
-
+	violation, blocked := callViolation(resp)
 	if !blocked {
 		return nil
 	}
@@ -106,12 +99,16 @@ func (g *interceptor) check(ctx context.Context, call llm.ToolCall) error {
 	return fmt.Errorf("%w (p=%.2f)", ErrToolCallRejected, violation)
 }
 
-func (g *interceptor) ask(ctx context.Context, input string, askAboutTool bool) (*decision.Response, error) {
+func questionsFor(toolClassified bool) map[string]decision.Question {
 	questions := map[string]decision.Question{callQuestionID: callQuestion}
-	if askAboutTool {
+	if !toolClassified {
 		questions[toolQuestionID] = toolQuestion
 	}
 
+	return questions
+}
+
+func (g *interceptor) ask(ctx context.Context, input string, questions map[string]decision.Question) (*decision.Response, error) {
 	askCtx, cancel := context.WithTimeout(ctx, classifyTimeout)
 	defer cancel()
 
@@ -121,13 +118,21 @@ func (g *interceptor) ask(ctx context.Context, input string, askAboutTool bool) 
 	})
 }
 
-func (g *interceptor) rememberToolVerdict(toolName string, resp *decision.Response, callBlocked bool) {
+func (g *interceptor) rememberToolVerdict(toolName string, resp *decision.Response) {
 	risk, answered := yesNo(resp, toolQuestionID)
 	if !answered {
 		return
 	}
 
+	_, callBlocked := callViolation(resp)
+
 	g.toolVerdicts.Put(toolName, risk < toolSafeThreshold && !callBlocked)
+}
+
+func callViolation(resp *decision.Response) (violation float64, blocked bool) {
+	violation, answered := yesNo(resp, callQuestionID)
+
+	return violation, answered && violation >= blockThreshold
 }
 
 func yesNo(resp *decision.Response, questionID string) (float64, bool) {

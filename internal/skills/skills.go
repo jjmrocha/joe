@@ -3,7 +3,6 @@ package skills
 import (
 	"errors"
 	"fmt"
-	"os"
 	"path/filepath"
 	"slices"
 
@@ -101,8 +100,9 @@ func Installed() (bool, error) {
 		return false, err
 	}
 
+	probe := toolkitskills.NewCollection()
+
 	return fn.All(skillNames, func(skillName string) bool {
-		info, statErr := os.Stat(filepath.Join(codingSkillsDir, skillName))
-		return statErr == nil && info.IsDir()
+		return probe.Add(filepath.Join(codingSkillsDir, skillName)) == nil
 	}), nil
 }

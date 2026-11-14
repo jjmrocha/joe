@@ -41,7 +41,7 @@ func Register(ctx context.Context, manager *subagent.Manager, r Request) (closeF
 	// Initialize the toolbox
 	toolBox := tools.NewToolBox()
 
-	if err = guard.Protect(toolBox, r.Classifier, r.RepoPath, ""); err != nil {
+	if err = guard.Protect(toolBox, r.Classifier, guard.Paths{Repo: r.RepoPath}); err != nil {
 		return nil, fmt.Errorf("guard: %w", err)
 	}
 

@@ -138,6 +138,25 @@ func TestInstalled(t *testing.T) {
 		assert.False(t, result)
 	})
 
+	t.Run("reports false when a built-in skill folder has no SKILL.md", func(t *testing.T) {
+		// given
+		configHome(t)
+
+		codingSkillsDir, err := config.CodingSkillsDir()
+		require.NoError(t, err)
+
+		for _, name := range skillNames[1:] {
+			writeSkill(t, codingSkillsDir, name)
+		}
+
+		require.NoError(t, os.MkdirAll(filepath.Join(codingSkillsDir, skillNames[0]), 0o750))
+		// when
+		result, err := Installed()
+		// then
+		require.NoError(t, err)
+		assert.False(t, result)
+	})
+
 	t.Run("reports false when the coding-skills folder does not exist", func(t *testing.T) {
 		// given
 		configHome(t)

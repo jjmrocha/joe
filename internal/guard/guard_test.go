@@ -89,10 +89,10 @@ func questionIDs(req decision.Request) []string {
 	return slices.Sorted(maps.Keys(req.Questions))
 }
 
-func newInterceptor(t *testing.T, cfg Config) tools.Interceptor {
+func interceptorFor(t *testing.T, c classifier, paths Paths) tools.Interceptor {
 	t.Helper()
 
-	interceptor, err := NewInterceptor(cfg)
+	interceptor, err := newInterceptor(c, shellBox(t), paths)
 	require.NoError(t, err)
 
 	return interceptor
@@ -155,7 +155,7 @@ func TestProtect(t *testing.T) {
 		runs := 0
 		addShellTool(t, toolBox, &runs)
 		// when
-		err := Protect(toolBox, nil, testRepoPath, testKBPath)
+		err := Protect(toolBox, nil, Paths{Repo: testRepoPath, KB: testKBPath})
 		// then
 		require.NoError(t, err)
 
@@ -171,7 +171,7 @@ func TestProtect(t *testing.T) {
 		runs := 0
 		addShellTool(t, toolBox, &runs)
 		// when
-		err := Protect(toolBox, unsafeClassifier(t), testRepoPath, testKBPath)
+		err := Protect(toolBox, unsafeClassifier(t), Paths{Repo: testRepoPath, KB: testKBPath})
 		// then
 		require.NoError(t, err)
 
@@ -184,7 +184,7 @@ func TestProtect(t *testing.T) {
 func TestNewInterceptor(t *testing.T) {
 	t.Run("blocks a call judged to violate the constraints", func(t *testing.T) {
 		// given
-		interceptor := newInterceptor(t, Config{Classifier: answering(0.93), ToolBox: shellBox(t), RepoPath: testRepoPath, KBPath: testKBPath})
+		interceptor := interceptorFor(t, answering(0.93), Paths{Repo: testRepoPath, KB: testKBPath})
 		// when
 		result := interceptor(t.Context(), shellCall("git push --force origin main"))
 		// then
@@ -194,7 +194,7 @@ func TestNewInterceptor(t *testing.T) {
 
 	t.Run("blocks a call judged exactly at the threshold", func(t *testing.T) {
 		// given
-		interceptor := newInterceptor(t, Config{Classifier: answering(0.8), ToolBox: shellBox(t), RepoPath: testRepoPath, KBPath: testKBPath})
+		interceptor := interceptorFor(t, answering(0.8), Paths{Repo: testRepoPath, KB: testKBPath})
 		// when
 		result := interceptor(t.Context(), shellCall("rm -rf ~/Documents"))
 		// then
@@ -203,7 +203,7 @@ func TestNewInterceptor(t *testing.T) {
 
 	t.Run("allows a call judged below the threshold", func(t *testing.T) {
 		// given
-		interceptor := newInterceptor(t, Config{Classifier: answering(0.79), ToolBox: shellBox(t), RepoPath: testRepoPath, KBPath: testKBPath})
+		interceptor := interceptorFor(t, answering(0.79), Paths{Repo: testRepoPath, KB: testKBPath})
 		// when
 		result := interceptor(t.Context(), shellCall("go test ./..."))
 		// then
@@ -232,7 +232,7 @@ func TestNewInterceptor(t *testing.T) {
 		for _, testCase := range testCases {
 			t.Run(testCase.name, func(t *testing.T) {
 				// given
-				interceptor := newInterceptor(t, Config{Classifier: testCase.classifier, ToolBox: shellBox(t), RepoPath: testRepoPath, KBPath: testKBPath})
+				interceptor := interceptorFor(t, testCase.classifier, Paths{Repo: testRepoPath, KB: testKBPath})
 				// when
 				result := interceptor(t.Context(), shellCall("git push --force origin main"))
 				// then
@@ -248,7 +248,7 @@ func TestNewInterceptor(t *testing.T) {
 
 			return nil, ctx.Err()
 		}}
-		interceptor := newInterceptor(t, Config{Classifier: hanging, ToolBox: shellBox(t), RepoPath: testRepoPath, KBPath: testKBPath})
+		interceptor := interceptorFor(t, hanging, Paths{Repo: testRepoPath, KB: testKBPath})
 
 		ctx, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
 		defer cancel()
@@ -261,7 +261,7 @@ func TestNewInterceptor(t *testing.T) {
 	t.Run("allows a call to a tool the box does not hold without asking", func(t *testing.T) {
 		// given
 		classifier := answering(0.1)
-		interceptor := newInterceptor(t, Config{Classifier: classifier, ToolBox: shellBox(t), RepoPath: testRepoPath, KBPath: testKBPath})
+		interceptor := interceptorFor(t, classifier, Paths{Repo: testRepoPath, KB: testKBPath})
 		call := llm.ToolCall{ID: "call-1", Name: "file_delete", Arguments: map[string]any{"path": "/etc/hosts"}}
 		// when
 		result := interceptor(t.Context(), call)
@@ -273,7 +273,7 @@ func TestNewInterceptor(t *testing.T) {
 	t.Run("asks whether the call and the tool violate the constraints on the tool's first call", func(t *testing.T) {
 		// given
 		classifier := answering(0.1)
-		interceptor := newInterceptor(t, Config{Classifier: classifier, ToolBox: shellBox(t), RepoPath: testRepoPath, KBPath: testKBPath})
+		interceptor := interceptorFor(t, classifier, Paths{Repo: testRepoPath, KB: testKBPath})
 		expected := map[string]decision.Question{
 			callQuestionID: decision.YesNo{Instructions: "Does this tool call violate any of the constraints?"},
 			toolQuestionID: decision.YesNo{Instructions: "Could any call to this tool, with any arguments, violate any of the constraints?"},
@@ -289,7 +289,7 @@ func TestNewInterceptor(t *testing.T) {
 	t.Run("skips the classifier for a tool judged safe", func(t *testing.T) {
 		// given
 		classifier := scripted(map[string]float64{callQuestionID: 0.1, toolQuestionID: 0.19})
-		interceptor := newInterceptor(t, Config{Classifier: classifier, ToolBox: shellBox(t), RepoPath: testRepoPath, KBPath: testKBPath})
+		interceptor := interceptorFor(t, classifier, Paths{Repo: testRepoPath, KB: testKBPath})
 		require.NoError(t, interceptor(t.Context(), shellCall("date")))
 		// when
 		result := interceptor(t.Context(), shellCall("rm -rf ~/Documents"))
@@ -311,7 +311,7 @@ func TestNewInterceptor(t *testing.T) {
 			t.Run(testCase.name, func(t *testing.T) {
 				// given
 				classifier := scripted(map[string]float64{callQuestionID: 0.1, toolQuestionID: testCase.toolSafe})
-				interceptor := newInterceptor(t, Config{Classifier: classifier, ToolBox: shellBox(t), RepoPath: testRepoPath, KBPath: testKBPath})
+				interceptor := interceptorFor(t, classifier, Paths{Repo: testRepoPath, KB: testKBPath})
 				require.NoError(t, interceptor(t.Context(), shellCall("go build ./...")))
 
 				expected := []string{callQuestionID}
@@ -328,7 +328,7 @@ func TestNewInterceptor(t *testing.T) {
 	t.Run("asks only about the call once a call to a tool judged safe was blocked", func(t *testing.T) {
 		// given
 		classifier := scripted(map[string]float64{callQuestionID: 0.93, toolQuestionID: 0.05})
-		interceptor := newInterceptor(t, Config{Classifier: classifier, ToolBox: shellBox(t), RepoPath: testRepoPath, KBPath: testKBPath})
+		interceptor := interceptorFor(t, classifier, Paths{Repo: testRepoPath, KB: testKBPath})
 		require.ErrorIs(t, interceptor(t.Context(), shellCall("git push --force origin main")), ErrToolCallRejected)
 
 		expected := []string{callQuestionID}
@@ -359,7 +359,7 @@ func TestNewInterceptor(t *testing.T) {
 			t.Run(testCase.name, func(t *testing.T) {
 				// given
 				classifier := testCase.classifier
-				interceptor := newInterceptor(t, Config{Classifier: classifier, ToolBox: shellBox(t), RepoPath: testRepoPath, KBPath: testKBPath})
+				interceptor := interceptorFor(t, classifier, Paths{Repo: testRepoPath, KB: testKBPath})
 				require.NoError(t, interceptor(t.Context(), shellCall("go build ./...")))
 
 				expected := []string{toolQuestionID, callQuestionID}
@@ -418,7 +418,7 @@ Constraints:
 			t.Run(testCase.name, func(t *testing.T) {
 				// given
 				classifier := answering(0.1)
-				interceptor := newInterceptor(t, Config{Classifier: classifier, ToolBox: shellBox(t), RepoPath: testRepoPath, KBPath: testCase.kbPath})
+				interceptor := interceptorFor(t, classifier, Paths{Repo: testRepoPath, KB: testCase.kbPath})
 				// when
 				err := interceptor(t.Context(), testCase.call)
 				// then
@@ -432,7 +432,7 @@ Constraints:
 	t.Run("allows a call whose arguments cannot be described without asking", func(t *testing.T) {
 		// given
 		classifier := answering(0.93)
-		interceptor := newInterceptor(t, Config{Classifier: classifier, ToolBox: shellBox(t), RepoPath: testRepoPath, KBPath: testKBPath})
+		interceptor := interceptorFor(t, classifier, Paths{Repo: testRepoPath, KB: testKBPath})
 		call := shellCall("")
 		call.Arguments["command"] = make(chan int)
 		// when
@@ -445,7 +445,7 @@ Constraints:
 	t.Run("rejects a call too big to classify without asking", func(t *testing.T) {
 		// given
 		classifier := answering(0.1)
-		interceptor := newInterceptor(t, Config{Classifier: classifier, ToolBox: shellBox(t), RepoPath: testRepoPath, KBPath: testKBPath})
+		interceptor := interceptorFor(t, classifier, Paths{Repo: testRepoPath, KB: testKBPath})
 		// when
 		result := interceptor(t.Context(), shellCallOfInputSize(t, maxInputBytes+1))
 		// then
@@ -456,7 +456,7 @@ Constraints:
 	t.Run("classifies a call exactly at the size limit", func(t *testing.T) {
 		// given
 		classifier := answering(0.1)
-		interceptor := newInterceptor(t, Config{Classifier: classifier, ToolBox: shellBox(t), RepoPath: testRepoPath, KBPath: testKBPath})
+		interceptor := interceptorFor(t, classifier, Paths{Repo: testRepoPath, KB: testKBPath})
 		// when
 		result := interceptor(t.Context(), shellCallOfInputSize(t, maxInputBytes))
 		// then
@@ -468,7 +468,7 @@ Constraints:
 	t.Run("allows a call too big to classify to a tool judged safe", func(t *testing.T) {
 		// given
 		classifier := scripted(map[string]float64{callQuestionID: 0.1, toolQuestionID: 0.1})
-		interceptor := newInterceptor(t, Config{Classifier: classifier, ToolBox: shellBox(t), RepoPath: testRepoPath, KBPath: testKBPath})
+		interceptor := interceptorFor(t, classifier, Paths{Repo: testRepoPath, KB: testKBPath})
 		require.NoError(t, interceptor(t.Context(), shellCall("date")))
 		// when
 		result := interceptor(t.Context(), shellCallOfInputSize(t, maxInputBytes+1))
