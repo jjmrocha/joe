@@ -86,7 +86,7 @@ func TestBuildIfNeeded(t *testing.T) {
 		// given
 		dir := configDir(t)
 		skillsFixture(t)
-		in := strings.NewReader("ollama\nqwen3\nclaude\nno\nno\n")
+		in := strings.NewReader("ollama\nqwen3\nclaude\nno\nollama\nqwen3\n")
 		// when
 		err := BuildIfNeeded(t.Context(), in, io.Discard)
 		// then
@@ -116,7 +116,7 @@ func TestBuildIfNeeded(t *testing.T) {
 		dir := configDir(t)
 		skillsFixture(t)
 		require.NoError(t, os.MkdirAll(dir, 0o750))
-		in := strings.NewReader("ollama\nqwen3\nclaude\nno\nno\n")
+		in := strings.NewReader("ollama\nqwen3\nclaude\nno\nollama\nqwen3\n")
 		// when
 		err := BuildIfNeeded(t.Context(), in, io.Discard)
 		// then
@@ -132,7 +132,7 @@ func TestBuildIfNeeded(t *testing.T) {
 		skillsFixture(t)
 		require.NoError(t, os.MkdirAll(dir, 0o750))
 		require.NoError(t, os.WriteFile(filepath.Join(dir, "AGENTS.md"), []byte("be terse"), 0o600))
-		in := strings.NewReader("ollama\nqwen3\nclaude\nno\nno\n")
+		in := strings.NewReader("ollama\nqwen3\nclaude\nno\nollama\nqwen3\n")
 		// when
 		err := BuildIfNeeded(t.Context(), in, io.Discard)
 		// then
@@ -202,7 +202,7 @@ func TestBuildIfNeeded(t *testing.T) {
 		// given
 		dir := configDir(t)
 		unreachableSkills(t)
-		in := strings.NewReader("ollama\nqwen3\nclaude\nno\nno\n")
+		in := strings.NewReader("ollama\nqwen3\nclaude\nno\nollama\nqwen3\n")
 		// when
 		err := BuildIfNeeded(t.Context(), in, io.Discard)
 		// then

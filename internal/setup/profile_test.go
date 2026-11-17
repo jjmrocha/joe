@@ -87,7 +87,7 @@ func TestAskProfile(t *testing.T) {
 	t.Run("collects every answer", func(t *testing.T) {
 		// given
 		dir := t.TempDir()
-		in := bufio.NewReader(strings.NewReader("openrouter\nz-ai/glm-5.3-flash\nOPEN_ROUTER_KEY\nclaude\nyes\n" + dir + "\nyes\nopenrouter\n" + testClassifierModel + "\nOPEN_ROUTER_KEY\n"))
+		in := bufio.NewReader(strings.NewReader("openrouter\nz-ai/glm-5.3-flash\nOPEN_ROUTER_KEY\nclaude\nyes\n" + dir + "\nopenrouter\n" + testClassifierModel + "\nOPEN_ROUTER_KEY\n"))
 		// when
 		result, err := askProfile(in, &strings.Builder{})
 		// then
@@ -108,7 +108,7 @@ func TestAskProfile(t *testing.T) {
 		// given
 		var out strings.Builder
 
-		in := bufio.NewReader(strings.NewReader("ollama\nqwen3\nagents\nno\nyes\nollama\nqwen3\n"))
+		in := bufio.NewReader(strings.NewReader("ollama\nqwen3\nagents\nno\nollama\nqwen3\n"))
 		// when
 		result, err := askProfile(in, &out)
 		// then
@@ -126,12 +126,12 @@ func TestAskProfile(t *testing.T) {
 
 	t.Run("skips the folder question when no knowledge base is wanted", func(t *testing.T) {
 		// given
-		in := bufio.NewReader(strings.NewReader("ollama\nqwen3\nagents\nno\nno\n"))
+		in := bufio.NewReader(strings.NewReader("ollama\nqwen3\nagents\nno\nollama\nqwen3\n"))
 		// when
 		result, err := askProfile(in, &strings.Builder{})
 		// then
 		require.NoError(t, err)
-		assert.Equal(t, answers{instructions: testKind, provider: testProvider, model: testOllamaModel}, result)
+		assert.Equal(t, answers{instructions: testKind, provider: testProvider, model: testOllamaModel, classifierProvider: decision.ProviderOllama, classifierModel: testOllamaModel}, result)
 	})
 
 	t.Run("opens with the intro and the folder it writes to", func(t *testing.T) {
@@ -139,7 +139,7 @@ func TestAskProfile(t *testing.T) {
 		var out strings.Builder
 
 		dir := configDir(t)
-		in := bufio.NewReader(strings.NewReader("ollama\nqwen3\nclaude\nno\nno\n"))
+		in := bufio.NewReader(strings.NewReader("ollama\nqwen3\nclaude\nno\nollama\nqwen3\n"))
 		// when
 		_, err := askProfile(in, &out)
 		// then
@@ -156,7 +156,7 @@ func TestAskProfile(t *testing.T) {
 		// given
 		var out strings.Builder
 
-		in := bufio.NewReader(strings.NewReader("ollama\nqwen3\nclaude\nno\nno\n"))
+		in := bufio.NewReader(strings.NewReader("ollama\nqwen3\nclaude\nno\nollama\nqwen3\n"))
 		// when
 		_, err := askProfile(in, &out)
 		// then
@@ -164,14 +164,14 @@ func TestAskProfile(t *testing.T) {
 		assert.Contains(t, out.String(), "anthropic, ollama, openrouter")
 		assert.Contains(t, out.String(), "agents, claude")
 		assert.Contains(t, out.String(), "yes, no")
-		assert.Contains(t, out.String(), "Classifier model")
+		assert.Contains(t, out.String(), "Classifier provider")
 	})
 
 	t.Run("asks again after an answer it cannot use", func(t *testing.T) {
 		// given
 		var out strings.Builder
 
-		in := bufio.NewReader(strings.NewReader("openai\nanthropic\nbad name\nclaude-opus-5\n\nANTHROPIC_KEY\ncodex\nagents\nno\nno\n"))
+		in := bufio.NewReader(strings.NewReader("openai\nanthropic\nbad name\nclaude-opus-5\n\nANTHROPIC_KEY\ncodex\nagents\nno\nollama\nqwen3\n"))
 		// when
 		result, err := askProfile(in, &out)
 		// then
@@ -181,6 +181,9 @@ func TestAskProfile(t *testing.T) {
 			provider:     "anthropic",
 			model:        "claude-opus-5",
 			apiKeyEnv:    "ANTHROPIC_KEY",
+
+			classifierProvider: decision.ProviderOllama,
+			classifierModel:    testOllamaModel,
 		}, result)
 		assert.Contains(t, out.String(), `"openai" is not one of`)
 		assert.Contains(t, out.String(), `"bad name" is not a valid answer`)
@@ -191,7 +194,7 @@ func TestAskProfile(t *testing.T) {
 		// given
 		var out strings.Builder
 
-		in := bufio.NewReader(strings.NewReader("ollama\nqwen3\nclaude\nno\nno\n"))
+		in := bufio.NewReader(strings.NewReader("ollama\nqwen3\nclaude\nno\nollama\nqwen3\n"))
 		// when
 		_, err := askProfile(in, &out)
 		// then
@@ -201,7 +204,7 @@ func TestAskProfile(t *testing.T) {
 		assert.Contains(t, result, "Model: Instructions")
 		assert.NotContains(t, result, "Model: \n\nInstructions")
 		assert.Contains(t, result, "Instructions [agents, claude]: \nKnowledge base")
-		assert.Contains(t, result, "Knowledge base [yes, no]: \nClassifier model")
+		assert.Contains(t, result, "Knowledge base [yes, no]: \nClassifier provider")
 	})
 
 	t.Run("reports answers it cannot read", func(t *testing.T) {
@@ -252,13 +255,12 @@ func TestRenderProfile(t *testing.T) {
 		assert.NotContains(t, string(content), "api-key-env")
 		assert.NotContains(t, string(content), "base-url")
 		assert.NotContains(t, string(content), "kb-path")
-		assert.NotContains(t, string(content), `"classifier"`)
 	})
 
 	t.Run("writes the classifier block the answers set", func(t *testing.T) {
 		// given
 		given := answers{instructions: testKind, provider: testProvider, model: testOllamaModel, classifierProvider: decision.ProviderOpenRouter, classifierModel: testClassifierModel, classifierAPIKeyEnv: testKeyEnv}
-		expected := &config.Classifier{Provider: decision.ProviderOpenRouter, APIKeyEnv: testKeyEnv, Model: testClassifierModel}
+		expected := config.Classifier{Provider: decision.ProviderOpenRouter, APIKeyEnv: testKeyEnv, Model: testClassifierModel}
 		// when
 		content, err := renderProfile(given)
 		// then
@@ -273,7 +275,7 @@ func TestRenderProfile(t *testing.T) {
 	t.Run("writes an ollama classifier block without an api key variable", func(t *testing.T) {
 		// given
 		given := answers{instructions: testKind, provider: testProvider, model: testOllamaModel, classifierProvider: decision.ProviderOllama, classifierModel: testOllamaModel}
-		expected := &config.Classifier{Provider: decision.ProviderOllama, Model: testOllamaModel}
+		expected := config.Classifier{Provider: decision.ProviderOllama, Model: testOllamaModel}
 		// when
 		content, err := renderProfile(given)
 		// then
@@ -383,7 +385,7 @@ func TestWriteProfile(t *testing.T) {
 
 		dir := configDir(t)
 		require.NoError(t, os.MkdirAll(dir, 0o750))
-		in := strings.NewReader("openrouter\nz-ai/glm-5.3-flash\nOPEN_ROUTER_KEY\nclaude\nno\nyes\nopenrouter\n" + testClassifierModel + "\nOPEN_ROUTER_KEY\n")
+		in := strings.NewReader("openrouter\nz-ai/glm-5.3-flash\nOPEN_ROUTER_KEY\nclaude\nno\nopenrouter\n" + testClassifierModel + "\nOPEN_ROUTER_KEY\n")
 		// when
 		err := writeProfile(in, io.Discard)
 		// then
@@ -404,7 +406,7 @@ func TestWriteProfile(t *testing.T) {
 
 		dir := configDir(t)
 		require.NoError(t, os.MkdirAll(dir, 0o750))
-		in := strings.NewReader("ollama\nqwen3\nclaude\nno\nno\n")
+		in := strings.NewReader("ollama\nqwen3\nclaude\nno\nollama\nqwen3\n")
 		// when
 		err := writeProfile(in, io.Discard)
 		// then
@@ -422,7 +424,7 @@ func TestWriteProfile(t *testing.T) {
 
 		dir := configDir(t)
 		require.NoError(t, os.MkdirAll(dir, 0o750))
-		in := strings.NewReader("ollama\nqwen3\nclaude\nno\nno\n")
+		in := strings.NewReader("ollama\nqwen3\nclaude\nno\nollama\nqwen3\n")
 		// when
 		err := writeProfile(in, io.Discard)
 		// then
@@ -438,7 +440,7 @@ func TestWriteProfile(t *testing.T) {
 		dir := configDir(t)
 		require.NoError(t, os.MkdirAll(dir, 0o750))
 		require.NoError(t, os.WriteFile(filepath.Join(dir, "default.json"), []byte("{}"), 0o600))
-		in := strings.NewReader("ollama\nqwen3\nclaude\nno\nno\n")
+		in := strings.NewReader("ollama\nqwen3\nclaude\nno\nollama\nqwen3\n")
 		// when
 		err := writeProfile(in, io.Discard)
 		// then

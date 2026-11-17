@@ -10,6 +10,7 @@ import (
 
 	"github.com/jjmrocha/ai-chat/chat"
 	"github.com/jjmrocha/ai-toolkit/agent"
+	"github.com/jjmrocha/ai-toolkit/decision"
 	"github.com/jjmrocha/ai-toolkit/llm"
 	"github.com/jjmrocha/ai-toolkit/subagent"
 	"github.com/jjmrocha/ai-toolkit/tools"
@@ -179,6 +180,15 @@ func registerFake(t *testing.T, manager *subagent.Manager, name, description str
 	require.NoError(t, manager.Register(fakeConfig, child, nil, nil))
 }
 
+func newClassifier(t *testing.T) *decision.Decision {
+	t.Helper()
+
+	classifier, err := decision.New(decision.Config{Provider: decision.ProviderOllama, Model: "guard"})
+	require.NoError(t, err)
+
+	return classifier
+}
+
 func TestStart(t *testing.T) {
 	t.Run("adds no subagent tool when no subagent is enabled", func(t *testing.T) {
 		// given
@@ -237,12 +247,13 @@ func TestStart(t *testing.T) {
 		}
 	})
 
-	t.Run("gives the explorer its model, the repository and the knowledge base", func(t *testing.T) {
+	t.Run("gives the explorer its model, the repository, the knowledge base and the classifier", func(t *testing.T) {
 		// given
 		fake := installFakeExplorer(t, nil)
 		toolBox := tools.NewToolBox()
+		classifier := newClassifier(t)
 		// when
-		team, err := Start(t.Context(), toolBox, Request{Config: newConfig(true, false), RepoPath: testRepoPath, Progress: &fakeProgress{}})
+		team, err := Start(t.Context(), toolBox, Request{Config: newConfig(true, false), RepoPath: testRepoPath, Classifier: classifier, Progress: &fakeProgress{}})
 		// then
 		require.NoError(t, err)
 		t.Cleanup(team.Close)
@@ -254,7 +265,7 @@ func TestStart(t *testing.T) {
 		assert.Equal(t, llm.ProviderOllama, result.LLM.Provider)
 		assert.Equal(t, testRepoPath, result.RepoPath)
 		assert.Equal(t, testKBPath, result.KBPath)
-		assert.Nil(t, result.Classifier)
+		assert.Same(t, classifier, result.Classifier)
 	})
 
 	t.Run("names the explorer when it cannot be built", func(t *testing.T) {
@@ -271,17 +282,19 @@ func TestStart(t *testing.T) {
 		assert.False(t, found)
 	})
 
-	t.Run("gives the reviewer its model, the repository and the user's instructions", func(t *testing.T) {
+	t.Run("gives the reviewer its model, the repository, the user's instructions and the classifier", func(t *testing.T) {
 		// given
 		installFakeExplorer(t, nil)
 		fake := installFakeReviewer(t, nil)
 		toolBox := tools.NewToolBox()
+		classifier := newClassifier(t)
 		expected := []instructions.Block{{Path: "/src/joe/CLAUDE.md", Content: "Do not write comments."}}
 		// when
 		team, err := Start(t.Context(), toolBox, Request{
 			Config:           newConfig(false, true),
 			RepoPath:         testRepoPath,
 			UserInstructions: expected,
+			Classifier:       classifier,
 			Progress:         &fakeProgress{},
 		})
 		// then
@@ -294,7 +307,7 @@ func TestStart(t *testing.T) {
 		assert.Equal(t, llm.EffortMax, result.LLM.Effort)
 		assert.Equal(t, testRepoPath, result.RepoPath)
 		assert.Equal(t, expected, result.UserInstructions)
-		assert.Nil(t, result.Classifier)
+		assert.Same(t, classifier, result.Classifier)
 	})
 
 	t.Run("names the reviewer and closes the explorer when the reviewer cannot be built", func(t *testing.T) {
@@ -313,14 +326,15 @@ func TestStart(t *testing.T) {
 		assert.False(t, found)
 	})
 
-	t.Run("gives the researcher its model and the repository", func(t *testing.T) {
+	t.Run("gives the researcher its model, the repository and the classifier", func(t *testing.T) {
 		// given
 		installFakeExplorer(t, nil)
 		installFakeReviewer(t, nil)
 		fake := installFakeResearcher(t, nil)
 		toolBox := tools.NewToolBox()
+		classifier := newClassifier(t)
 		// when
-		team, err := Start(t.Context(), toolBox, Request{Config: withResearcher(newConfig(false, false)), RepoPath: testRepoPath, Progress: &fakeProgress{}})
+		team, err := Start(t.Context(), toolBox, Request{Config: withResearcher(newConfig(false, false)), RepoPath: testRepoPath, Classifier: classifier, Progress: &fakeProgress{}})
 		// then
 		require.NoError(t, err)
 		t.Cleanup(team.Close)
@@ -330,7 +344,7 @@ func TestStart(t *testing.T) {
 		assert.Equal(t, testResearcherModel, result.LLM.Model)
 		assert.Equal(t, llm.EffortOff, result.LLM.Effort)
 		assert.Equal(t, testRepoPath, result.RepoPath)
-		assert.Nil(t, result.Classifier)
+		assert.Same(t, classifier, result.Classifier)
 	})
 
 	t.Run("shows each subagent as it starts", func(t *testing.T) {

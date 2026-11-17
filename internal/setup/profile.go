@@ -123,11 +123,6 @@ func askKBPath(in *bufio.Reader, out io.Writer) (string, error) {
 }
 
 func askClassifier(in *bufio.Reader, out io.Writer) (provider decision.Provider, model, apiKeyEnv string, err error) {
-	wanted, err := askChoice(in, out, "Classifier model", []string{"yes", "no"})
-	if err != nil || wanted == "no" {
-		return "", "", "", err
-	}
-
 	provider, err = askChoice(in, out, "Classifier provider", config.ClassifierProviders())
 	if err != nil {
 		return "", "", "", err
@@ -164,6 +159,11 @@ func renderProfile(given answers) ([]byte, error) {
 		Skills: []string{},
 		MCPs:   map[string]config.MCP{},
 		MCPsOn: []string{},
+		Classifier: config.Classifier{
+			Provider:  given.classifierProvider,
+			APIKeyEnv: given.classifierAPIKeyEnv,
+			Model:     given.classifierModel,
+		},
 		Subagents: config.Subagents{
 			Explorer: config.Subagent{
 				Model:   given.model,
@@ -181,14 +181,6 @@ func renderProfile(given answers) ([]byte, error) {
 				Enabled: given.researchTools,
 			},
 		},
-	}
-
-	if given.classifierModel != "" {
-		cfg.Classifier = &config.Classifier{
-			Provider:  given.classifierProvider,
-			APIKeyEnv: given.classifierAPIKeyEnv,
-			Model:     given.classifierModel,
-		}
 	}
 
 	return json.MarshalIndent(cfg, "", "  ")

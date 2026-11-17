@@ -149,22 +149,6 @@ func addShellTool(t *testing.T, toolBox *tools.ToolBox, runs *int) {
 }
 
 func TestProtect(t *testing.T) {
-	t.Run("leaves the toolbox unchecked when there is no classifier", func(t *testing.T) {
-		// given
-		toolBox := tools.NewToolBox()
-		runs := 0
-		addShellTool(t, toolBox, &runs)
-		// when
-		err := Protect(toolBox, nil, Paths{Repo: testRepoPath, KB: testKBPath})
-		// then
-		require.NoError(t, err)
-
-		result, err := toolBox.Execute(t.Context(), shellCall("rm -rf /"))
-		require.NoError(t, err)
-		assert.Equal(t, "ran", result.Content)
-		assert.Equal(t, 1, runs)
-	})
-
 	t.Run("refuses a call the classifier judges unsafe without running the tool", func(t *testing.T) {
 		// given
 		toolBox := tools.NewToolBox()

@@ -18,12 +18,21 @@ func profileWith(overrides ...string) string {
 		"skills":       `[]`,
 		"mcps":         `{}`,
 		"mcps-on":      `[]`,
+		"classifier":   `{"provider": "ollama", "model": "` + testClassifierModel + `"}`,
 		"subagents":    `{"explorer": {"model": "` + testExplorerModel + `", "effort": "low", "enabled": true}, "reviewer": {"model": "` + testReviewerModel + `", "effort": "medium", "enabled": true}, "researcher": {"model": "` + testResearcherModel + `", "effort": "max", "enabled": true}}`,
 	}
 
 	for _, override := range overrides {
 		key, value, _ := strings.Cut(override, ":")
-		fields[strings.Trim(strings.TrimSpace(key), `"`)] = strings.TrimSpace(value)
+		key = strings.Trim(strings.TrimSpace(key), `"`)
+
+		value = strings.TrimSpace(value)
+		if value == "" {
+			delete(fields, key)
+			continue
+		}
+
+		fields[key] = value
 	}
 
 	parts := make([]string, 0, len(fields))
@@ -85,14 +94,6 @@ func TestClassifierConfig(t *testing.T) {
 		assert.Equal(t, expected, result)
 	})
 
-	t.Run("returns an empty config when the profile has no classifier block", func(t *testing.T) {
-		// given
-		config := mustLoad(t, profileWith())
-		// when
-		result := config.ClassifierConfig()
-		// then
-		assert.Equal(t, decision.Config{}, result)
-	})
 }
 
 func TestSubagentLLMConfig(t *testing.T) {

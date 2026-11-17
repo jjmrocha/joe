@@ -45,11 +45,7 @@ func validate(cfg *Config) error {
 	}
 
 	problems = append(problems, validateLLM(cfg.LLM)...)
-
-	if cfg.Classifier != nil {
-		problems = append(problems, validateClassifier(cfg.Classifier)...)
-	}
-
+	problems = append(problems, validateClassifier(cfg.Classifier)...)
 	problems = append(problems, validateSubagent("explorer", cfg.Subagents.Explorer)...)
 	problems = append(problems, validateSubagent("reviewer", cfg.Subagents.Reviewer)...)
 	problems = append(problems, validateSubagent("researcher", cfg.Subagents.Researcher)...)
@@ -113,7 +109,7 @@ func validateSubagent(name string, cfg Subagent) []error {
 	return problems
 }
 
-func validateClassifier(cfg *Classifier) []error {
+func validateClassifier(cfg Classifier) []error {
 	var problems []error
 
 	if !classifierProviders.Contains(cfg.Provider) {

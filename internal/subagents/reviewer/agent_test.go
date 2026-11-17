@@ -37,6 +37,7 @@ const (
 	serenaManual   = "Use the symbolic tools."
 	testSerenaTool = "find_symbol"
 	toolCallReply  = `{"message":{"content":"","tool_calls":[{"function":{"name":"` + testSerenaTool + `","arguments":{}}}]},"done":true,"prompt_eval_count":20,"eval_count":10}`
+	safeVerdict    = `{"answers":{"violates":{"type":"noul","noul":0.01},"tool-safe":{"type":"noul","noul":0.01}},"usage":{}}`
 	unsafeVerdict  = `{"answers":{"violates":{"type":"noul","noul":0.99},"tool-safe":{"type":"noul","noul":0.99}},"usage":{}}`
 )
 
@@ -149,12 +150,12 @@ func newModelServer(t *testing.T, replies ...string) *modelServer {
 	return recorder
 }
 
-func unsafeClassifier(t *testing.T) *decision.Decision {
+func fakeClassifier(t *testing.T, verdict string) *decision.Decision {
 	t.Helper()
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		_, _ = io.WriteString(w, unsafeVerdict)
+		_, _ = io.WriteString(w, verdict)
 	}))
 	t.Cleanup(server.Close)
 
@@ -232,10 +233,13 @@ func installReviewerSkills(t *testing.T) {
 	}
 }
 
-func newRequest(server *modelServer) Request {
+func newRequest(t *testing.T, server *modelServer) Request {
+	t.Helper()
+
 	return Request{
-		LLM:      llm.Config{Provider: llm.ProviderOllama, Model: "test", BaseURL: server.url},
-		RepoPath: testRepoPath,
+		LLM:        llm.Config{Provider: llm.ProviderOllama, Model: "test", BaseURL: server.url},
+		RepoPath:   testRepoPath,
+		Classifier: fakeClassifier(t, safeVerdict),
 	}
 }
 
@@ -248,7 +252,7 @@ func TestRegister(t *testing.T) {
 		manager := subagent.NewManager()
 		expected := []subagent.Info{{Name: "reviewer", Description: description}}
 		// when
-		closeFn, err := Register(t.Context(), manager, newRequest(server))
+		closeFn, err := Register(t.Context(), manager, newRequest(t, server))
 		// then
 		require.NoError(t, err)
 		t.Cleanup(closeFn)
@@ -263,7 +267,7 @@ func TestRegister(t *testing.T) {
 		manager := subagent.NewManager()
 		expected := []codingToolsCall{{project: testRepoPath, readOnly: true, noToolPrefix: true}}
 		// when
-		closeFn, err := Register(t.Context(), manager, newRequest(server))
+		closeFn, err := Register(t.Context(), manager, newRequest(t, server))
 		// then
 		require.NoError(t, err)
 		t.Cleanup(closeFn)
@@ -277,7 +281,7 @@ func TestRegister(t *testing.T) {
 		fakeCodingTools(t, nil)
 		manager := subagent.NewManager()
 
-		closeFn, err := Register(t.Context(), manager, newRequest(server))
+		closeFn, err := Register(t.Context(), manager, newRequest(t, server))
 		require.NoError(t, err)
 		t.Cleanup(closeFn)
 		// when
@@ -300,7 +304,7 @@ func TestRegister(t *testing.T) {
 		fakeCodingTools(t, nil)
 		manager := subagent.NewManager()
 
-		closeFn, err := Register(t.Context(), manager, newRequest(server))
+		closeFn, err := Register(t.Context(), manager, newRequest(t, server))
 		require.NoError(t, err)
 		t.Cleanup(closeFn)
 
@@ -324,7 +328,7 @@ func TestRegister(t *testing.T) {
 		server := newModelServer(t)
 		fakeCodingTools(t, nil)
 		manager := subagent.NewManager()
-		request := newRequest(server)
+		request := newRequest(t, server)
 		request.UserInstructions = []instructions.Block{{Path: "/src/joe/CLAUDE.md", Content: "Do not write comments."}}
 
 		closeFn, err := Register(t.Context(), manager, request)
@@ -345,7 +349,7 @@ func TestRegister(t *testing.T) {
 		pack, _ := fakeCodingTools(t, nil)
 		manager := subagent.NewManager()
 
-		closeFn, err := Register(t.Context(), manager, newRequest(server))
+		closeFn, err := Register(t.Context(), manager, newRequest(t, server))
 		require.NoError(t, err)
 		// when
 		closeFn()
@@ -361,7 +365,7 @@ func TestRegister(t *testing.T) {
 		fakeCodingTools(t, failure)
 		manager := subagent.NewManager()
 		// when
-		_, err := Register(t.Context(), manager, newRequest(server))
+		_, err := Register(t.Context(), manager, newRequest(t, server))
 		// then
 		require.ErrorIs(t, err, failure)
 		assert.Contains(t, err.Error(), "coding tools: ")
@@ -375,7 +379,7 @@ func TestRegister(t *testing.T) {
 		_, calls := fakeCodingTools(t, nil)
 		manager := subagent.NewManager()
 		// when
-		_, err := Register(t.Context(), manager, newRequest(server))
+		_, err := Register(t.Context(), manager, newRequest(t, server))
 		// then
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "skills: ")
@@ -389,8 +393,8 @@ func TestRegister(t *testing.T) {
 		server := newModelServer(t, toolCallReply, answerReply)
 		pack, _ := fakeCodingTools(t, nil)
 		manager := subagent.NewManager()
-		request := newRequest(server)
-		request.Classifier = unsafeClassifier(t)
+		request := newRequest(t, server)
+		request.Classifier = fakeClassifier(t, unsafeVerdict)
 
 		closeFn, err := Register(t.Context(), manager, request)
 		require.NoError(t, err)

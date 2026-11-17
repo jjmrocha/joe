@@ -21,19 +21,18 @@ const (
 	testKBPath   = "/srv/wiki"
 )
 
-func newRequest(kbPath string, withClassifier bool, blocks ...instructions.Block) Request {
+func newRequest(kbPath string, blocks ...instructions.Block) Request {
 	return Request{
 		UserInstructions: blocks,
 		RepoPath:         testRepoPath,
 		KBPath:           kbPath,
-		WithClassifier:   withClassifier,
 	}
 }
 
 func TestBuild(t *testing.T) {
 	t.Run("fills the locations with the repository, knowledge base and platform", func(t *testing.T) {
 		// given
-		request := newRequest(testKBPath, false)
+		request := newRequest(testKBPath)
 		// when
 		result := Build(request)
 		// then
@@ -43,7 +42,7 @@ func TestBuild(t *testing.T) {
 
 	t.Run("lists every guard constraint as a boundary", func(t *testing.T) {
 		// given
-		request := newRequest(testKBPath, false)
+		request := newRequest(testKBPath)
 		// when
 		result := Build(request)
 		// then
@@ -52,9 +51,9 @@ func TestBuild(t *testing.T) {
 		}
 	})
 
-	t.Run("includes the guard and the classifier when the classifier is on", func(t *testing.T) {
+	t.Run("always includes the guard and the classifier", func(t *testing.T) {
 		// given
-		request := newRequest("", true)
+		request := newRequest("")
 		// when
 		result := Build(request)
 		// then
@@ -63,19 +62,9 @@ func TestBuild(t *testing.T) {
 		assert.Contains(t, result, "<classifier>")
 	})
 
-	t.Run("leaves out the guard and the classifier when the classifier is off", func(t *testing.T) {
-		// given
-		request := newRequest("", false)
-		// when
-		result := Build(request)
-		// then
-		assert.NotContains(t, result, "<guard>")
-		assert.NotContains(t, result, "<classifier>")
-	})
-
 	t.Run("describes the knowledge base when one is configured", func(t *testing.T) {
 		// given
-		request := newRequest(testKBPath, false)
+		request := newRequest(testKBPath)
 		// when
 		result := Build(request)
 		// then
@@ -86,7 +75,7 @@ func TestBuild(t *testing.T) {
 
 	t.Run("says no knowledge base is configured", func(t *testing.T) {
 		// given
-		request := newRequest("", false)
+		request := newRequest("")
 		// when
 		result := Build(request)
 		// then
@@ -97,7 +86,7 @@ func TestBuild(t *testing.T) {
 
 	t.Run("routes to the knowledge-base skill from the table when one is configured", func(t *testing.T) {
 		// given
-		request := newRequest(testKBPath, false)
+		request := newRequest(testKBPath)
 		// when
 		result := Build(request)
 		// then
@@ -114,7 +103,7 @@ func TestBuild(t *testing.T) {
 
 	t.Run("leaves the knowledge-base route out when none is configured", func(t *testing.T) {
 		// given
-		request := newRequest("", false)
+		request := newRequest("")
 		// when
 		result := Build(request)
 		// then
@@ -127,7 +116,7 @@ func TestBuild(t *testing.T) {
 
 	t.Run("places the knowledge base and the classifier after the skills block", func(t *testing.T) {
 		// given
-		request := newRequest(testKBPath, true)
+		request := newRequest(testKBPath)
 		// when
 		result := Build(request)
 		// then
@@ -139,7 +128,7 @@ func TestBuild(t *testing.T) {
 
 	t.Run("renders each tool's instructions under its name, in name order", func(t *testing.T) {
 		// given
-		request := newRequest("", false)
+		request := newRequest("")
 		request.ToolInstructions = []mcp.Instruction{
 			{Name: "shell", Text: "Run commands."},
 			{Name: "date", Text: "Ask for the date."},
@@ -156,7 +145,7 @@ func TestBuild(t *testing.T) {
 
 	t.Run("leaves the tools it was given in their order", func(t *testing.T) {
 		// given
-		request := newRequest("", false)
+		request := newRequest("")
 		request.ToolInstructions = []mcp.Instruction{
 			{Name: "shell", Text: "Run commands."},
 			{Name: "date", Text: "Ask for the date."},
@@ -170,7 +159,7 @@ func TestBuild(t *testing.T) {
 
 	t.Run("renders an empty tools block when no tool sent instructions", func(t *testing.T) {
 		// given
-		request := newRequest("", false)
+		request := newRequest("")
 		// when
 		result := Build(request)
 		// then
@@ -179,7 +168,7 @@ func TestBuild(t *testing.T) {
 
 	t.Run("places the subagents block between the knowledge base and the classifier when the explorer is on", func(t *testing.T) {
 		// given
-		request := newRequest(testKBPath, true)
+		request := newRequest(testKBPath)
 		request.WithExplorer = true
 		// when
 		result := Build(request)
@@ -192,7 +181,7 @@ func TestBuild(t *testing.T) {
 
 	t.Run("describes only the reviewer when only the reviewer is on", func(t *testing.T) {
 		// given
-		request := newRequest(testKBPath, false)
+		request := newRequest(testKBPath)
 		request.WithReviewer = true
 		// when
 		result := Build(request)
@@ -204,7 +193,7 @@ func TestBuild(t *testing.T) {
 
 	t.Run("tells the main agent how to send analyze-code's verification to the explorer", func(t *testing.T) {
 		// given
-		request := newRequest(testKBPath, false)
+		request := newRequest(testKBPath)
 		request.WithExplorer = true
 		// when
 		result := Build(request)
@@ -216,7 +205,7 @@ func TestBuild(t *testing.T) {
 
 	t.Run("leaves out the verification paragraph when the explorer is off", func(t *testing.T) {
 		// given
-		request := newRequest(testKBPath, false)
+		request := newRequest(testKBPath)
 		request.WithReviewer = true
 		// when
 		result := Build(request)
@@ -226,7 +215,7 @@ func TestBuild(t *testing.T) {
 
 	t.Run("asks for fewer things said, in complete sentences", func(t *testing.T) {
 		// given
-		request := newRequest(testKBPath, false)
+		request := newRequest(testKBPath)
 		// when
 		result := Build(request)
 		// then
@@ -236,7 +225,7 @@ func TestBuild(t *testing.T) {
 
 	t.Run("tells the main agent to give the researcher a dependency's version", func(t *testing.T) {
 		// given
-		request := newRequest(testKBPath, false)
+		request := newRequest(testKBPath)
 		request.WithResearcher = true
 		// when
 		result := Build(request)
@@ -246,7 +235,7 @@ func TestBuild(t *testing.T) {
 
 	t.Run("tells the main agent to paste the diff because the reviewer cannot run git or read outside the repository", func(t *testing.T) {
 		// given
-		request := newRequest(testKBPath, false)
+		request := newRequest(testKBPath)
 		request.WithReviewer = true
 		// when
 		result := Build(request)
@@ -257,7 +246,7 @@ func TestBuild(t *testing.T) {
 
 	t.Run("describes the explorer before the reviewer when both are on", func(t *testing.T) {
 		// given
-		request := newRequest(testKBPath, false)
+		request := newRequest(testKBPath)
 		request.WithExplorer = true
 		request.WithReviewer = true
 		// when
@@ -272,7 +261,7 @@ func TestBuild(t *testing.T) {
 
 	t.Run("describes only the researcher when only the researcher is on", func(t *testing.T) {
 		// given
-		request := newRequest(testKBPath, false)
+		request := newRequest(testKBPath)
 		request.WithResearcher = true
 		// when
 		result := Build(request)
@@ -285,7 +274,7 @@ func TestBuild(t *testing.T) {
 
 	t.Run("describes the explorer, the reviewer and the researcher in that order", func(t *testing.T) {
 		// given
-		request := newRequest(testKBPath, false)
+		request := newRequest(testKBPath)
 		request.WithExplorer = true
 		request.WithReviewer = true
 		request.WithResearcher = true
@@ -302,7 +291,7 @@ func TestBuild(t *testing.T) {
 
 	t.Run("leaves out the subagents block when no subagent is on", func(t *testing.T) {
 		// given
-		request := newRequest(testKBPath, true)
+		request := newRequest(testKBPath)
 		// when
 		result := Build(request)
 		// then
@@ -311,7 +300,7 @@ func TestBuild(t *testing.T) {
 
 	t.Run("does not send the model to activate a Serena project", func(t *testing.T) {
 		// given
-		request := newRequest(testKBPath, true)
+		request := newRequest(testKBPath)
 		// when
 		result := Build(request)
 		// then
@@ -320,7 +309,7 @@ func TestBuild(t *testing.T) {
 
 	t.Run("does not send the model to fetch Serena's manual", func(t *testing.T) {
 		// given
-		request := newRequest(testKBPath, true)
+		request := newRequest(testKBPath)
 		// when
 		result := Build(request)
 		// then
@@ -338,7 +327,7 @@ func TestBuild(t *testing.T) {
 
 	t.Run("quotes each user file in order after the instructions", func(t *testing.T) {
 		// given
-		request := newRequest("", false,
+		request := newRequest("",
 			instructions.Block{Path: "/home/u/AGENTS.md", Content: "global rule"},
 			instructions.Block{Path: "/src/joe/CLAUDE.md", Content: "project rule"},
 		)
@@ -364,7 +353,7 @@ func TestBuild(t *testing.T) {
 		require.NoError(t, os.WriteFile(filepath.Join(repoPath, "CLAUDE.md"), []byte(content), 0o600))
 		loaded, err := instructions.Load(instructions.KindClaude, instructions.Paths{Home: t.TempDir(), Repo: repoPath})
 		require.NoError(t, err)
-		request := newRequest("", false, loaded...)
+		request := newRequest("", loaded...)
 		// when
 		result := Build(request)
 		// then
@@ -374,20 +363,17 @@ func TestBuild(t *testing.T) {
 
 	t.Run("leaves no format verb unfilled", func(t *testing.T) {
 		cases := []struct {
-			name           string
-			kbPath         string
-			withClassifier bool
+			name   string
+			kbPath string
 		}{
-			{name: "bare", kbPath: "", withClassifier: false},
-			{name: "knowledge base", kbPath: testKBPath, withClassifier: false},
-			{name: "classifier", kbPath: "", withClassifier: true},
-			{name: "knowledge base and classifier", kbPath: testKBPath, withClassifier: true},
+			{name: "bare", kbPath: ""},
+			{name: "knowledge base", kbPath: testKBPath},
 		}
 
 		for _, tc := range cases {
 			t.Run(tc.name, func(t *testing.T) {
 				// given
-				request := newRequest(tc.kbPath, tc.withClassifier)
+				request := newRequest(tc.kbPath)
 				// when
 				result := Build(request)
 				// then

@@ -27,10 +27,6 @@ var (
 )
 
 func Protect(toolBox *tools.ToolBox, classifier *decision.Decision, paths Paths) error {
-	if classifier == nil {
-		return nil
-	}
-
 	interceptor, err := newInterceptor(classifier, toolBox, paths)
 	if err != nil {
 		return err

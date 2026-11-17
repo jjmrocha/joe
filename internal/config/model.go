@@ -20,7 +20,7 @@ type Config struct {
 	Skills       []string          `json:"skills"`
 	MCPs         map[string]MCP    `json:"mcps"`
 	MCPsOn       []string          `json:"mcps-on"`
-	Classifier   *Classifier       `json:"classifier,omitempty"`
+	Classifier   Classifier        `json:"classifier"`
 	Subagents    Subagents         `json:"subagents"`
 }
 
@@ -79,10 +79,6 @@ func (c *Config) SubagentLLMConfig(s Subagent) llm.Config {
 }
 
 func (c *Config) ClassifierConfig() decision.Config {
-	if c.Classifier == nil {
-		return decision.Config{}
-	}
-
 	return decision.Config{
 		Provider: c.Classifier.Provider,
 		BaseURL:  c.Classifier.BaseURL,

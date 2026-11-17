@@ -18,11 +18,7 @@ func buildSystemInstructions(r Request) string {
 
 	builder.WriteString(buildLocations(r.RepoPath, r.KBPath))
 	builder.WriteString(buildBoundaries(r.RepoPath, r.KBPath))
-
-	if r.WithClassifier {
-		builder.WriteString(buildGuard())
-	}
-
+	builder.WriteString(buildGuard())
 	builder.WriteString(buildTools(r))
 	builder.WriteString(buildSkills(r))
 	builder.WriteString(buildKnowledgeBase(r.KBPath))
@@ -31,10 +27,7 @@ func buildSystemInstructions(r Request) string {
 		builder.WriteString(buildSubagents(r))
 	}
 
-	if r.WithClassifier {
-		builder.WriteString(buildClassifier())
-	}
-
+	builder.WriteString(buildClassifier())
 	builder.WriteString(buildOtherRepositories())
 	builder.WriteString(buildContradictions())
 	builder.WriteString(buildWorkingWithUser())

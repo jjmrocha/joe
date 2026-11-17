@@ -36,6 +36,7 @@ func validProfile() string {
     "context7": {"command": "npx", "args": ["-y", "@upstash/context7-mcp"], "timeout": 60}
   },
   "mcps-on": ["context7"],
+  "classifier": {"provider": "ollama", "model": "` + testClassifierModel + `"},
   "subagents": {
     "explorer": {"model": "` + testExplorerModel + `", "effort": "low", "enabled": true},
     "reviewer": {"model": "` + testReviewerModel + `", "effort": "medium", "enabled": true},
@@ -333,7 +334,6 @@ func TestLoad(t *testing.T) {
 		result, err := Load("local")
 		// then
 		require.NoError(t, err)
-		require.NotNil(t, result.Classifier)
 		assert.Equal(t, testClassifierModel, result.Classifier.Model)
 	})
 
@@ -352,17 +352,17 @@ func TestLoad(t *testing.T) {
 		assert.Equal(t, "qwen3", result.ClassifierConfig().Model)
 	})
 
-	t.Run("leaves the classifier off when the profile omits it", func(t *testing.T) {
+	t.Run("rejects a profile without a classifier", func(t *testing.T) {
 		// given
 		dir := configDir(t)
-		writeProfile(t, dir, "local", profileWith())
+		writeProfile(t, dir, "local", profileWith(`"classifier":`))
 
 		t.Setenv(testKeyEnv, "sk-test")
 		// when
-		result, err := Load("local")
+		_, err := Load("local")
 		// then
-		require.NoError(t, err)
-		assert.Nil(t, result.Classifier)
+		assert.ErrorIs(t, err, ErrInvalidClassifierProvider)
+		assert.ErrorIs(t, err, ErrMissingModel)
 	})
 
 	t.Run("carries the subagents section", func(t *testing.T) {
@@ -413,7 +413,8 @@ func TestLoad(t *testing.T) {
   "llm": {"provider": "openrouter", "api-key-env": "` + testKeyEnv + `", "model": "` + testModel + `", "effort": "medium"},
   "skills": [],
   "mcps": {},
-  "mcps-on": []
+  "mcps-on": [],
+  "classifier": {"provider": "ollama", "model": "` + testClassifierModel + `"}
 }`,
 			},
 		}

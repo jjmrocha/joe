@@ -11,7 +11,6 @@ type Request struct {
 	UserInstructions []instructions.Block
 	RepoPath         string
 	KBPath           string
-	WithClassifier   bool
 	WithExplorer     bool
 	WithReviewer     bool
 	WithResearcher   bool

@@ -29,7 +29,7 @@ func Run(ctx context.Context, cfg *config.Config, sessionID string, debug bool) 
 		return fmt.Errorf("model: %w", err)
 	}
 
-	classifier, err := newClassifier(cfg)
+	classifier, err := decision.New(cfg.ClassifierConfig())
 	if err != nil {
 		return fmt.Errorf("classifier: %w", err)
 	}
@@ -141,7 +141,6 @@ func Run(ctx context.Context, cfg *config.Config, sessionID string, debug bool) 
 		RepoPath:         repoPath,
 		UserInstructions: instructionFiles,
 		KBPath:           cfg.KBPath,
-		WithClassifier:   classifier != nil,
 		WithExplorer:     cfg.Subagents.Explorer.Enabled,
 		WithReviewer:     cfg.Subagents.Reviewer.Enabled,
 		WithResearcher:   cfg.Subagents.Researcher.Enabled,
@@ -160,14 +159,6 @@ func Run(ctx context.Context, cfg *config.Config, sessionID string, debug bool) 
 	waiting.Stop()
 
 	return ui.Run(ctx, chatAgent)
-}
-
-func newClassifier(cfg *config.Config) (*decision.Decision, error) {
-	if cfg.Classifier == nil {
-		return nil, nil
-	}
-
-	return decision.New(cfg.ClassifierConfig())
 }
 
 func restoreSession(sessionID, repoPath string) ([]llm.Message, error) {
@@ -207,10 +198,8 @@ func addMainAgentTools(ctx context.Context, toolPacks *toolpacks.Set, toolBox *t
 		}
 	}
 
-	if r.classifier != nil {
-		if err := toolPacks.Add(packs.DecisionTools(toolBox, r.classifier)); err != nil {
-			return fmt.Errorf("decision tools: %w", err)
-		}
+	if err := toolPacks.Add(packs.DecisionTools(toolBox, r.classifier)); err != nil {
+		return fmt.Errorf("decision tools: %w", err)
 	}
 
 	return nil
