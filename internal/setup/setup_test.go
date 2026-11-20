@@ -1,6 +1,7 @@
 package setup
 
 import (
+	"bytes"
 	"io"
 	"os"
 	"os/exec"
@@ -11,6 +12,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+const olderVersion = "v0.4.0"
 
 func configDir(t testing.TB) string {
 	t.Helper()
@@ -27,6 +30,7 @@ func skillsFixture(t *testing.T) string {
 	repo := t.TempDir()
 	runGit(t, repo, "init", "--quiet")
 	addSkill(t, repo, "analyze-code")
+	runGit(t, repo, "tag", skillsVersion)
 
 	origin := skillsRepo
 	skillsRepo = repo
@@ -63,13 +67,20 @@ func runGit(t *testing.T, repo string, args ...string) {
 	}
 }
 
-func installedSkills(t *testing.T, installed bool) {
+func cloneAt(t *testing.T, dir, repo, version string) {
 	t.Helper()
 
-	origin := skillsInstalled
-	skillsInstalled = func() (bool, error) { return installed, nil }
+	runGit(t, dir, "-c", "advice.detachedHead=false", "clone", "--quiet", "--branch", version, "--", repo, "coding-skills")
+}
 
-	t.Cleanup(func() { skillsInstalled = origin })
+func olderVersionFixture(t *testing.T) string {
+	t.Helper()
+
+	repo := skillsFixture(t)
+	runGit(t, repo, "tag", "--delete", skillsVersion)
+	runGit(t, repo, "tag", olderVersion)
+
+	return repo
 }
 
 func unreachableSkills(t *testing.T) {
@@ -156,39 +167,77 @@ func TestBuildIfNeeded(t *testing.T) {
 		assert.FileExists(t, filepath.Join(dir, "coding-skills", "analyze-code", "SKILL.md"))
 	})
 
-	t.Run("leaves cloned skills alone when every built-in skill is there", func(t *testing.T) {
-		// given
-		dir := configDir(t)
-		unreachableSkills(t)
-		installedSkills(t, true)
-		require.NoError(t, os.MkdirAll(filepath.Join(dir, "coding-skills"), 0o750))
-		require.NoError(t, os.WriteFile(filepath.Join(dir, "default.json"), []byte("{}"), 0o600))
-		// when
-		err := BuildIfNeeded(t.Context(), strings.NewReader(""), io.Discard)
-		// then
-		assert.NoError(t, err)
-	})
-
-	t.Run("updates cloned skills that miss a built-in skill", func(t *testing.T) {
+	t.Run("leaves a clone on the pinned version alone without the network", func(t *testing.T) {
 		// given
 		dir := configDir(t)
 		repo := skillsFixture(t)
 		require.NoError(t, os.MkdirAll(dir, 0o750))
 		require.NoError(t, os.WriteFile(filepath.Join(dir, "default.json"), []byte("{}"), 0o600))
-		require.NoError(t, BuildIfNeeded(t.Context(), strings.NewReader(""), io.Discard))
+		cloneAt(t, dir, repo, skillsVersion)
+		require.NoError(t, os.RemoveAll(repo))
+
+		var out bytes.Buffer
+		// when
+		err := BuildIfNeeded(t.Context(), strings.NewReader(""), &out)
+		// then
+		require.NoError(t, err)
+		assert.NotContains(t, out.String(), "Updating skills")
+	})
+
+	t.Run("moves a clone on an older version to the pinned version", func(t *testing.T) {
+		// given
+		dir := configDir(t)
+		repo := olderVersionFixture(t)
+		require.NoError(t, os.MkdirAll(dir, 0o750))
+		require.NoError(t, os.WriteFile(filepath.Join(dir, "default.json"), []byte("{}"), 0o600))
+		cloneAt(t, dir, repo, olderVersion)
 		addSkill(t, repo, "designing-top-down")
-		installedSkills(t, false)
+		runGit(t, repo, "tag", skillsVersion)
+
+		var out bytes.Buffer
+		// when
+		err := BuildIfNeeded(t.Context(), strings.NewReader(""), &out)
+		// then
+		require.NoError(t, err)
+		assert.FileExists(t, filepath.Join(dir, "coding-skills", "designing-top-down", "SKILL.md"))
+		assert.Contains(t, out.String(), "to "+skillsVersion)
+	})
+
+	t.Run("moves a branch clone from an earlier joe to the pinned version", func(t *testing.T) {
+		// given
+		dir := configDir(t)
+		repo := skillsFixture(t)
+		addSkill(t, repo, "designing-top-down")
+		require.NoError(t, os.MkdirAll(dir, 0o750))
+		require.NoError(t, os.WriteFile(filepath.Join(dir, "default.json"), []byte("{}"), 0o600))
+		runGit(t, dir, "clone", "--quiet", "--", repo, "coding-skills")
 		// when
 		err := BuildIfNeeded(t.Context(), strings.NewReader(""), io.Discard)
 		// then
 		require.NoError(t, err)
-		assert.FileExists(t, filepath.Join(dir, "coding-skills", "designing-top-down", "SKILL.md"))
+		assert.FileExists(t, filepath.Join(dir, "coding-skills", "analyze-code", "SKILL.md"))
+		assert.NoFileExists(t, filepath.Join(dir, "coding-skills", "designing-top-down", "SKILL.md"))
+	})
+
+	t.Run("keeps a clone where it was when the pinned version cannot be fetched", func(t *testing.T) {
+		// given
+		dir := configDir(t)
+		repo := olderVersionFixture(t)
+		require.NoError(t, os.MkdirAll(dir, 0o750))
+		require.NoError(t, os.WriteFile(filepath.Join(dir, "default.json"), []byte("{}"), 0o600))
+		cloneAt(t, dir, repo, olderVersion)
+		require.NoError(t, os.RemoveAll(repo))
+		// when
+		err := BuildIfNeeded(t.Context(), strings.NewReader(""), io.Discard)
+		// then
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "update skills: ")
+		assert.FileExists(t, filepath.Join(dir, "coding-skills", "analyze-code", "SKILL.md"))
 	})
 
 	t.Run("reports cloned skills it cannot update", func(t *testing.T) {
 		// given
 		dir := configDir(t)
-		installedSkills(t, false)
 		require.NoError(t, os.MkdirAll(filepath.Join(dir, "coding-skills"), 0o750))
 		require.NoError(t, os.WriteFile(filepath.Join(dir, "default.json"), []byte("{}"), 0o600))
 		// when

@@ -73,11 +73,6 @@ func ensureCodingSkills(ctx context.Context, out io.Writer) error {
 		return cloneSkills(ctx, out)
 	}
 
-	installed, err := skillsInstalled()
-	if err != nil || installed {
-		return err
-	}
-
 	return updateSkills(ctx, out)
 }
 

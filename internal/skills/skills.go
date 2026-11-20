@@ -93,16 +93,3 @@ func LoadBuiltIn(names ...string) (*toolkitskills.Collection, error) {
 
 	return skillCollection, nil
 }
-
-func Installed() (bool, error) {
-	codingSkillsDir, err := config.CodingSkillsDir()
-	if err != nil {
-		return false, err
-	}
-
-	probe := toolkitskills.NewCollection()
-
-	return fn.All(skillNames, func(skillName string) bool {
-		return probe.Add(filepath.Join(codingSkillsDir, skillName)) == nil
-	}), nil
-}

@@ -63,7 +63,7 @@ The folder question appears only after `yes`. Setup writes `effort: medium`, reg
 ~/.config/joe/
 ├── default.json    your profile
 ├── AGENTS.md       empty, for instructions: agents
-├── coding-skills/  git clone of coding-skills: joe's skills
+├── coding-skills/  git clone of coding-skills at the version joe pins (v0.5.0)
 └── skills/         empty, for your own skills
 ```
 
@@ -191,11 +191,9 @@ List extra skills by name in the profile's `skills`; joe loads each from `~/.con
 
 ### Updating the skills
 
-joe loads its thirteen skills from `~/.config/joe/coding-skills/<name>/SKILL.md`. At startup, when the clone lacks one of them, joe pulls it once; a failed pull stops joe with `update skills: …`. Otherwise joe leaves the clone alone, so pull yourself to get newer versions of skills it already has:
+joe loads its thirteen skills from `~/.config/joe/coding-skills/<name>/SKILL.md`, a clone of coding-skills at the version this joe pins (`v0.5.0`). At startup joe checks which version the clone is on. When it is another version, as after upgrading joe, joe fetches the pinned version and checks it out once. Starting joe right after an upgrade therefore needs the network. A failed update stops joe with `update skills: …`, and the clone stays where it was.
 
-```bash
-git -C ~/.config/joe/coding-skills pull
-```
+Do not `git pull` the clone: joe moves it back to its pinned version at the next start. Your local edits are kept, unless the pinned version changes the same files; then the update stops with git's message.
 
 ---
 
@@ -388,9 +386,10 @@ joe validates the whole profile before the session opens and lists every fault a
 
 | Message | Cause | Fix |
 |---|---|---|
-| `skill folder not found: …` | A skill is missing from `coding-skills/`, or an extra from `skills/` | After upgrading joe, `git -C ~/.config/joe/coding-skills pull`. Otherwise restore it, or delete `coding-skills/` to re-clone. All missing ones are listed |
+| `skill folder not found: …` | A skill is missing from `coding-skills/`, or an extra from `skills/` | Delete `coding-skills/` so joe clones its pinned version again. All missing ones are listed |
 | `skill is one of joe's own` | `skills` names one of joe's thirteen | Remove it from `skills` |
 | `clone skills: …` | First-run clone failed; git's message is above it | Check network and `git`, run joe again. Only the clone is retried |
+| `update skills: …` | Moving `coding-skills/` to joe's pinned version failed; git's message is above it | Offline after an upgrade: connect and start again. Your edits block the checkout: commit or discard them, or delete `coding-skills/` to re-clone |
 | `profile not found` | `joe <name>` with no `<name>.json` | Create it; only `default.json` is written for you |
 | `profile name is not a bare name` | Name has characters other than letters, digits, `-`, `_` | Rename the profile |
 | `api key variable is not set` | `api-key-env` names an empty variable | `export` it, or point `api-key-env` at the one you use |

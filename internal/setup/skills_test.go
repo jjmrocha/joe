@@ -40,6 +40,37 @@ func TestCloneSkills(t *testing.T) {
 		assert.FileExists(t, filepath.Join("-config", "joe", "coding-skills", "analyze-code", "SKILL.md"))
 	})
 
+	t.Run("clones the pinned version, not a later commit", func(t *testing.T) {
+		// given
+		dir := configDir(t)
+		require.NoError(t, os.MkdirAll(dir, 0o750))
+		repo := skillsFixture(t)
+		addSkill(t, repo, "brainstorm")
+		// when
+		err := cloneSkills(t.Context(), io.Discard)
+		// then
+		require.NoError(t, err)
+		assert.FileExists(t, filepath.Join(dir, "coding-skills", "analyze-code", "SKILL.md"))
+		assert.NoFileExists(t, filepath.Join(dir, "coding-skills", "brainstorm", "SKILL.md"))
+	})
+
+	t.Run("leaves nothing behind when the pinned version is missing", func(t *testing.T) {
+		// given
+		dir := configDir(t)
+		require.NoError(t, os.MkdirAll(dir, 0o750))
+		repo := skillsFixture(t)
+		runGit(t, repo, "tag", "--delete", skillsVersion)
+		// when
+		err := cloneSkills(t.Context(), io.Discard)
+		// then
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "clone skills: ")
+
+		result, err := os.ReadDir(dir)
+		require.NoError(t, err)
+		assert.Empty(t, result)
+	})
+
 	t.Run("leaves nothing behind when the clone fails", func(t *testing.T) {
 		// given
 		dir := configDir(t)
