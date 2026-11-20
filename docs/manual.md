@@ -122,7 +122,7 @@ When you already know the procedure, name it: `/brainstorm add a --verbose flag`
 | `/writing-unit-tests` | Add unit tests to existing code |
 | `/knowledge-base` | Query or update the knowledge base (only when `kb-path` is set) |
 
-Your own skills have no command; joe routes to them by description.
+Your own skills have no command, but you can still type `/<name>`; joe also routes to them by description.
 
 ### Resume a session
 
@@ -150,7 +150,9 @@ Each file holds `session`, `sequence`, `agent`, `finished` (UTC), `repo`, `error
 
 ### Routing
 
-Every request that reads, changes, judges or documents code starts by loading one entry skill. joe picks it by what you want to end up with, announces it (`Route: … → Loading <skill>`), then follows it. Only a rename, typo or comment-only edit skips routing; "too small for a skill" is not an exemption. A precise request still goes through `brainstorm`: precision shortens it, never skips it.
+Before each message reaches the model, joe asks the decision model (the profile's `classifier`) which entry skill fits it, and puts `/<skill>` in front of the message. The model loads that skill, announces it (`Loading <skill>`), then follows it. The decision model sees only the model's last reply and your new message. It picks no skill for a follow-up that continues the work in the last reply, for a concept explained, and for a rename, typo or comment-only edit. A precise request still goes through `brainstorm`: precision shortens it, never skips it.
+
+A message you start with `/<skill>` is sent as typed, without asking. When the decision model fails or takes longer than five seconds, the message goes through without a prefix, and the model carries on with the skill already in use. The screen always shows your message as you typed it; the prefix is in the conversation `/export` writes.
 
 | You want | Entry skill |
 |---|---|
@@ -163,7 +165,7 @@ Every request that reads, changes, judges or documents code starts by loading on
 | Tests for existing code, no production change | `writing-unit-tests` |
 | To query or update the knowledge base | `knowledge-base` |
 
-The routing table and tie-breakers live in [`internal/prompt/skills.go`](../internal/prompt/skills.go). joe's routing wins over a skill's own "When NOT to use".
+The routing rows, tie-breakers and examples live in [`internal/routing/routes.go`](../internal/routing/routes.go). joe's routing wins over a skill's own "When NOT to use".
 
 ### The loop
 
@@ -185,7 +187,7 @@ Loaded by the entry skills at the step that needs them, never as entry points.
 
 ### Your own skills
 
-List extra skills by name in the profile's `skills`; joe loads each from `~/.config/joe/skills/<name>/SKILL.md`. A name colliding with one of joe's thirteen is rejected. Your skills are routed by their description when it fits a request better than any table row.
+List extra skills by name in the profile's `skills`; joe loads each from `~/.config/joe/skills/<name>/SKILL.md`. A name colliding with one of joe's thirteen is rejected. Each of your skills is one more option for the decision model, described by its own `description`.
 
 ### Updating the skills
 

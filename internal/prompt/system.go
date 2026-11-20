@@ -20,7 +20,7 @@ func buildSystemInstructions(r Request) string {
 	builder.WriteString(buildBoundaries(r.RepoPath, r.KBPath))
 	builder.WriteString(buildGuard())
 	builder.WriteString(buildTools(r))
-	builder.WriteString(buildSkills(r))
+	builder.WriteString(buildSkills())
 	builder.WriteString(buildKnowledgeBase(r.KBPath))
 
 	if r.WithExplorer || r.WithReviewer || r.WithResearcher {

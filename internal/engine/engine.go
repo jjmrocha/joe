@@ -16,6 +16,7 @@ import (
 	"github.com/jjmrocha/joe/internal/instructions"
 	"github.com/jjmrocha/joe/internal/prompt"
 	"github.com/jjmrocha/joe/internal/repo"
+	"github.com/jjmrocha/joe/internal/routing"
 	"github.com/jjmrocha/joe/internal/session"
 	"github.com/jjmrocha/joe/internal/skills"
 	"github.com/jjmrocha/joe/internal/subagents"
@@ -110,7 +111,9 @@ func Run(ctx context.Context, cfg *config.Config, sessionID string, debug bool) 
 	defer team.Close()
 
 	// Initialize the agent
-	codingAgent, err := agent.New(agent.Config{}, llmClient)
+	codingAgent, err := agent.New(agent.Config{
+		Interceptor: routing.Interceptor(classifier, skillCollection, cfg.Skills, cfg.KBPath),
+	}, llmClient)
 	if err != nil {
 		return fmt.Errorf("agent: %w", err)
 	}

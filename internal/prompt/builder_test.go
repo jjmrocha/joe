@@ -84,34 +84,25 @@ func TestBuild(t *testing.T) {
 		assert.NotContains(t, result, "→ knowledge-base")
 	})
 
-	t.Run("routes to the knowledge-base skill from the table when one is configured", func(t *testing.T) {
-		// given
-		request := newRequest(testKBPath)
-		// when
-		result := Build(request)
-		// then
-		skillsEnd := strings.Index(result, "</skills>")
-		for _, row := range routes {
-			if row.needKB {
-				kbRow := strings.Index(result, row.wants)
-				assert.Positive(t, kbRow)
-				assert.Less(t, kbRow, skillsEnd)
-			}
-		}
-		assert.Contains(t, result, "→ knowledge-base")
-	})
-
-	t.Run("leaves the knowledge-base route out when none is configured", func(t *testing.T) {
+	t.Run("tells the model to load the skill a /<skill-name> message names", func(t *testing.T) {
 		// given
 		request := newRequest("")
 		// when
 		result := Build(request)
 		// then
-		for _, row := range routes {
-			if row.needKB {
-				assert.NotContains(t, result, row.wants)
-			}
-		}
+		assert.Contains(t, result, "A user message that starts with /<skill-name> asks you to use that skill on\nthe rest of the message.")
+		assert.Contains(t, result, "Load it with skill_load before you explore anything,\nthen follow it.")
+	})
+
+	t.Run("leaves the routing table out of the skills block", func(t *testing.T) {
+		// given
+		request := newRequest(testKBPath)
+		// when
+		result := Build(request)
+		// then
+		assert.NotContains(t, result, "## Pick the entry skill")
+		assert.NotContains(t, result, "The user wants...")
+		assert.NotContains(t, result, "Tie-breakers:")
 	})
 
 	t.Run("places the knowledge base and the classifier after the skills block", func(t *testing.T) {

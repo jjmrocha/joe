@@ -21,7 +21,7 @@ $ joe
 
 ❯ add a /version command that prints joe's version
 
-  Route: a new capability (a new /version command) → Loading brainstorm
+  Loading brainstorm
 
 ● skill_load(skill_name="brainstorm")
   ⎿ <6.5 KB> · 379ms
