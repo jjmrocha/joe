@@ -26,8 +26,12 @@ func ensureProfile(in io.Reader, out io.Writer) error {
 	}
 
 	found, err := exists(profilePath)
-	if err != nil || found {
+	if err != nil {
 		return err
+	}
+
+	if found {
+		return nil
 	}
 
 	dir, err := config.Dir()

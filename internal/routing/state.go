@@ -1,24 +1,24 @@
 package routing
 
 import (
-	"regexp"
 	"slices"
 	"unicode/utf8"
 
 	"github.com/jjmrocha/ai-toolkit/llm"
+	"github.com/jjmrocha/joe/internal/config"
+	"github.com/jjmrocha/joe/internal/xmltag"
 )
 
 const (
-	maxStateBytes = 64_000
-	lastReplyTag  = "last-reply"
-	messageTag    = "message"
+	lastReplyTag = "last-reply"
+	messageTag   = "message"
 )
 
-var closingTagPattern = regexp.MustCompile(`(?i)</\s*(last-reply|message)\b(\s*>)?`)
+var withoutClosingTags = xmltag.ClosingTagStripper(lastReplyTag, messageTag)
 
 func buildState(history []llm.Message, userInput string) (string, bool) {
 	message := element(messageTag, withoutClosingTags(userInput))
-	if len(message) > maxStateBytes {
+	if len(message) > config.ClassifierMaxInputBytes {
 		return "", false
 	}
 
@@ -27,7 +27,7 @@ func buildState(history []llm.Message, userInput string) (string, bool) {
 		return message, true
 	}
 
-	room := maxStateBytes - len(message) - len(element(lastReplyTag, ""))
+	room := config.ClassifierMaxInputBytes - len(message) - len(element(lastReplyTag, ""))
 
 	return element(lastReplyTag, tail(reply, room)) + message, true
 }
@@ -40,14 +40,6 @@ func lastReply(history []llm.Message) string {
 	}
 
 	return ""
-}
-
-func withoutClosingTags(text string) string {
-	for closingTagPattern.MatchString(text) {
-		text = closingTagPattern.ReplaceAllLiteralString(text, "")
-	}
-
-	return text
 }
 
 func tail(text string, size int) string {

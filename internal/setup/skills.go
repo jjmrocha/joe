@@ -38,11 +38,7 @@ func cloneSkills(ctx context.Context, out io.Writer) error {
 		return fmt.Errorf("clone skills: %w", err)
 	}
 
-	cmd := exec.CommandContext(ctx, "git", "-c", "advice.detachedHead=false", "clone", "--quiet", "--branch", skillsVersion, "--", skillsRepo, tmp) //nolint:gosec // fixed git subcommand; the url is skillsRepo and the target is a folder we just created
-	cmd.Stdout = out
-	cmd.Stderr = os.Stderr
-
-	if err := cmd.Run(); err != nil {
+	if err := git(ctx, out, "-c", "advice.detachedHead=false", "clone", "--quiet", "--branch", skillsVersion, "--", skillsRepo, tmp); err != nil {
 		_ = os.RemoveAll(tmp)
 
 		return fmt.Errorf("clone skills: %w", err)
@@ -69,19 +65,11 @@ func updateSkills(ctx context.Context, out io.Writer) error {
 
 	_, _ = fmt.Fprintf(out, "Updating skills in %s to %s …\n", target, skillsVersion)
 
-	fetch := exec.CommandContext(ctx, "git", "-C", target, "fetch", "--quiet", "origin", "tag", skillsVersion) //nolint:gosec // fixed git subcommand; the target is joe's own skills folder
-	fetch.Stdout = out
-	fetch.Stderr = os.Stderr
-
-	if err := fetch.Run(); err != nil {
+	if err := git(ctx, out, "-C", target, "fetch", "--quiet", "origin", "tag", skillsVersion); err != nil {
 		return fmt.Errorf("update skills: %w", err)
 	}
 
-	checkout := exec.CommandContext(ctx, "git", "-C", target, "-c", "advice.detachedHead=false", "checkout", "--quiet", skillsVersion) //nolint:gosec // fixed git subcommand; the target is joe's own skills folder
-	checkout.Stdout = out
-	checkout.Stderr = os.Stderr
-
-	if err := checkout.Run(); err != nil {
+	if err := git(ctx, out, "-C", target, "-c", "advice.detachedHead=false", "checkout", "--quiet", skillsVersion); err != nil {
 		return fmt.Errorf("update skills: %w", err)
 	}
 
@@ -92,4 +80,12 @@ func onPinnedVersion(ctx context.Context, target string) bool {
 	tag, err := exec.CommandContext(ctx, "git", "-C", target, "describe", "--tags", "--exact-match", "HEAD").Output() //nolint:gosec // fixed git subcommand; the target is joe's own skills folder
 
 	return err == nil && strings.TrimSpace(string(tag)) == skillsVersion
+}
+
+func git(ctx context.Context, out io.Writer, args ...string) error {
+	cmd := exec.CommandContext(ctx, "git", args...) //nolint:gosec // callers pass fixed git subcommands; every path is joe's skills folder or a folder it just created
+	cmd.Stdout = out
+	cmd.Stderr = os.Stderr
+
+	return cmd.Run()
 }

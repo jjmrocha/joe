@@ -9,7 +9,9 @@ import (
 	"github.com/jjmrocha/ai-toolkit/agent"
 	"github.com/jjmrocha/ai-toolkit/decision"
 	"github.com/jjmrocha/ai-toolkit/llm"
+	"github.com/jjmrocha/ai-toolkit/mcp"
 	"github.com/jjmrocha/ai-toolkit/packs"
+	toolkitskills "github.com/jjmrocha/ai-toolkit/skills"
 	"github.com/jjmrocha/ai-toolkit/tools"
 	"github.com/jjmrocha/joe/internal/config"
 	"github.com/jjmrocha/joe/internal/guard"
@@ -35,39 +37,15 @@ func Run(ctx context.Context, cfg *config.Config, sessionID string, debug bool) 
 		return fmt.Errorf("classifier: %w", err)
 	}
 
-	// Initialize the  skills collection
-	skillCollection, err := skills.Load(cfg.Skills)
-	if err != nil {
-		return fmt.Errorf("skills: %w", err)
-	}
-
-	// Repo name
-	repoPath, err := repo.Path(ctx)
+	ws, err := loadWorkspace(ctx, cfg, sessionID)
 	if err != nil {
 		return err
-	}
-
-	// Restore session
-	history, err := restoreSession(sessionID, repoPath)
-	if err != nil {
-		return fmt.Errorf("resume: %w", err)
-	}
-
-	// Load the user instructions
-	instructionFiles, err := loadUserInstructions(cfg.Instructions, repoPath)
-	if err != nil {
-		return fmt.Errorf("user instructions: %w", err)
-	}
-
-	repoInstructions, err := instructions.LoadRepository(cfg.Instructions, repoPath)
-	if err != nil {
-		return fmt.Errorf("repository instructions: %w", err)
 	}
 
 	// Initialize the  toolbox
 	toolBox := tools.NewToolBox()
 
-	if err = guard.Protect(toolBox, classifier, guard.Paths{Repo: repoPath, KB: cfg.KBPath}); err != nil {
+	if err = guard.Protect(toolBox, classifier, guard.Paths{Repo: ws.repoPath, KB: cfg.KBPath}); err != nil {
 		return fmt.Errorf("guard: %w", err)
 	}
 
@@ -93,7 +71,7 @@ func Run(ctx context.Context, cfg *config.Config, sessionID string, debug bool) 
 	waiting.SetText("Starting the coding tools for the main agent…")
 
 	if err = addMainAgentTools(ctx, &toolPacks, toolBox, &mainToolsRequest{
-		repoPath:   repoPath,
+		repoPath:   ws.repoPath,
 		kbPath:     cfg.KBPath,
 		classifier: classifier,
 	}); err != nil {
@@ -103,8 +81,8 @@ func Run(ctx context.Context, cfg *config.Config, sessionID string, debug bool) 
 	// Start subagents
 	team, err := subagents.Start(ctx, toolBox, subagents.Request{
 		Config:           cfg,
-		RepoPath:         repoPath,
-		UserInstructions: repoInstructions,
+		RepoPath:         ws.repoPath,
+		UserInstructions: ws.repoInstructions,
 		Classifier:       classifier,
 		Progress:         waiting,
 	})
@@ -116,7 +94,7 @@ func Run(ctx context.Context, cfg *config.Config, sessionID string, debug bool) 
 
 	// Initialize the agent
 	codingAgent, err := agent.New(agent.Config{
-		Interceptor: routing.Interceptor(classifier, skillCollection, cfg.Skills, cfg.KBPath),
+		Interceptor: routing.Interceptor(classifier, ws.skills, cfg.Skills, cfg.KBPath),
 	}, llmClient)
 	if err != nil {
 		return fmt.Errorf("agent: %w", err)
@@ -125,7 +103,7 @@ func Run(ctx context.Context, cfg *config.Config, sessionID string, debug bool) 
 	defer codingAgent.Close()
 
 	if debug {
-		debugger, err := session.Debugger(repoPath, codingAgent)
+		debugger, err := session.Debugger(ws.repoPath, codingAgent)
 		if err != nil {
 			return fmt.Errorf("debug: %w", err)
 		}
@@ -136,37 +114,88 @@ func Run(ctx context.Context, cfg *config.Config, sessionID string, debug bool) 
 	// Initialize the chat
 	commands := buildCommands(&commandsRequest{
 		kbPath:     cfg.KBPath,
-		repoPath:   repoPath,
+		repoPath:   ws.repoPath,
 		mcpManager: mcpManager,
-		skills:     skillCollection,
+		skills:     ws.skills,
 		agent:      codingAgent,
 		model:      llmClient,
 	})
 	chatAgent := chat.New("JOE", codingAgent, llmClient, append(commands, team.ChatOption())...)
 
 	// Build prompt
-	sysPrompt := prompt.Build(prompt.Request{
-		RepoPath:         repoPath,
-		UserInstructions: instructionFiles,
-		KBPath:           cfg.KBPath,
-		WithExplorer:     cfg.Subagents.Explorer.Enabled,
-		WithReviewer:     cfg.Subagents.Reviewer.Enabled,
-		WithResearcher:   cfg.Subagents.Researcher.Enabled,
-		ToolInstructions: append(mcpManager.Instructions(), toolPacks.Instructions()...),
-	})
+	sysPrompt := buildPrompt(cfg, ws, append(mcpManager.Instructions(), toolPacks.Instructions()...))
 
 	// Set session
 	codingAgent.StartSession(agent.SessionConfig{
 		Prompt:   sysPrompt,
-		Skills:   skillCollection,
+		Skills:   ws.skills,
 		ToolBox:  toolBox,
-		Messages: history,
+		Messages: ws.history,
 		ID:       sessionID,
 	})
 
 	waiting.Stop()
 
 	return ui.Run(ctx, chatAgent)
+}
+
+type workspace struct {
+	repoPath         string
+	skills           *toolkitskills.Collection
+	history          []llm.Message
+	userInstructions []instructions.Block
+	repoInstructions []instructions.Block
+}
+
+func loadWorkspace(ctx context.Context, cfg *config.Config, sessionID string) (*workspace, error) {
+	// Initialize the  skills collection
+	skillCollection, err := skills.Load(cfg.Skills)
+	if err != nil {
+		return nil, fmt.Errorf("skills: %w", err)
+	}
+
+	// Repo name
+	repoPath, err := repo.Path(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	// Restore session
+	history, err := restoreSession(sessionID, repoPath)
+	if err != nil {
+		return nil, fmt.Errorf("resume: %w", err)
+	}
+
+	// Load the user instructions
+	instructionFiles, err := loadUserInstructions(cfg.Instructions, repoPath)
+	if err != nil {
+		return nil, fmt.Errorf("user instructions: %w", err)
+	}
+
+	repoInstructions, err := instructions.LoadRepository(cfg.Instructions, repoPath)
+	if err != nil {
+		return nil, fmt.Errorf("repository instructions: %w", err)
+	}
+
+	return &workspace{
+		repoPath:         repoPath,
+		skills:           skillCollection,
+		history:          history,
+		userInstructions: instructionFiles,
+		repoInstructions: repoInstructions,
+	}, nil
+}
+
+func buildPrompt(cfg *config.Config, ws *workspace, toolInstructions []mcp.Instruction) string {
+	return prompt.Build(prompt.Request{
+		RepoPath:         ws.repoPath,
+		UserInstructions: ws.userInstructions,
+		KBPath:           cfg.KBPath,
+		WithExplorer:     cfg.Subagents.Explorer.Enabled,
+		WithReviewer:     cfg.Subagents.Reviewer.Enabled,
+		WithResearcher:   cfg.Subagents.Researcher.Enabled,
+		ToolInstructions: toolInstructions,
+	})
 }
 
 func restoreSession(sessionID, repoPath string) ([]llm.Message, error) {

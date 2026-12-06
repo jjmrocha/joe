@@ -11,6 +11,7 @@ import (
 	"github.com/jjmrocha/ai-toolkit/packs"
 	"github.com/jjmrocha/ai-toolkit/subagent"
 	"github.com/jjmrocha/ai-toolkit/tools"
+	"github.com/jjmrocha/go-algo/fn"
 	"github.com/jjmrocha/joe/internal/config"
 	"github.com/jjmrocha/joe/internal/instructions"
 	"github.com/jjmrocha/joe/internal/subagents/explorer"
@@ -31,6 +32,12 @@ type Team struct {
 	once         sync.Once
 }
 
+type member struct {
+	name     string
+	enabled  bool
+	register func(ctx context.Context, manager *subagent.Manager) (func(), error)
+}
+
 type Progress interface {
 	SetText(text string)
 }
@@ -45,61 +52,24 @@ type Request struct {
 
 func Start(ctx context.Context, toolBox *tools.ToolBox, r Request) (*Team, error) {
 	team := &Team{}
-	cfg := r.Config
 
-	if !cfg.Subagents.Explorer.Enabled && !cfg.Subagents.Reviewer.Enabled && !cfg.Subagents.Researcher.Enabled {
+	enabled := fn.Filter(members(r), func(m member) bool { return m.enabled })
+	if len(enabled) == 0 {
 		return team, nil
 	}
 
 	manager := subagent.NewManager()
 
-	if cfg.Subagents.Explorer.Enabled {
-		r.Progress.SetText("Starting subagent explorer…")
+	for _, m := range enabled {
+		r.Progress.SetText("Starting subagent " + m.name + "…")
 
-		closeExplorer, err := registerExplorer(ctx, manager, explorer.Request{
-			LLM:        cfg.SubagentLLMConfig(cfg.Subagents.Explorer),
-			RepoPath:   r.RepoPath,
-			KBPath:     cfg.KBPath,
-			Classifier: r.Classifier,
-		})
-		if err != nil {
-			return nil, fmt.Errorf("explorer: %w", err)
-		}
-
-		team.closers = append(team.closers, closeExplorer)
-	}
-
-	if cfg.Subagents.Reviewer.Enabled {
-		r.Progress.SetText("Starting subagent reviewer…")
-
-		closeReviewer, err := registerReviewer(ctx, manager, reviewer.Request{
-			LLM:              cfg.SubagentLLMConfig(cfg.Subagents.Reviewer),
-			RepoPath:         r.RepoPath,
-			UserInstructions: r.UserInstructions,
-			Classifier:       r.Classifier,
-		})
+		closeFn, err := m.register(ctx, manager)
 		if err != nil {
 			team.Close()
-			return nil, fmt.Errorf("reviewer: %w", err)
+			return nil, fmt.Errorf("%s: %w", m.name, err)
 		}
 
-		team.closers = append(team.closers, closeReviewer)
-	}
-
-	if cfg.Subagents.Researcher.Enabled {
-		r.Progress.SetText("Starting subagent researcher…")
-
-		closeResearcher, err := registerResearcher(ctx, manager, researcher.Request{
-			LLM:        cfg.SubagentLLMConfig(cfg.Subagents.Researcher),
-			RepoPath:   r.RepoPath,
-			Classifier: r.Classifier,
-		})
-		if err != nil {
-			team.Close()
-			return nil, fmt.Errorf("researcher: %w", err)
-		}
-
-		team.closers = append(team.closers, closeResearcher)
+		team.closers = append(team.closers, closeFn)
 	}
 
 	subagentTool, err := packs.SubAgentTools(toolBox, manager)
@@ -112,6 +82,48 @@ func Start(ctx context.Context, toolBox *tools.ToolBox, r Request) (*Team, error
 	team.subagentTool = subagentTool
 
 	return team, nil
+}
+
+func members(r Request) []member {
+	cfg := r.Config
+
+	return []member{
+		{
+			name:    "explorer",
+			enabled: cfg.Subagents.Explorer.Enabled,
+			register: func(ctx context.Context, manager *subagent.Manager) (func(), error) {
+				return registerExplorer(ctx, manager, explorer.Request{
+					LLM:        cfg.SubagentLLMConfig(cfg.Subagents.Explorer),
+					RepoPath:   r.RepoPath,
+					KBPath:     cfg.KBPath,
+					Classifier: r.Classifier,
+				})
+			},
+		},
+		{
+			name:    "reviewer",
+			enabled: cfg.Subagents.Reviewer.Enabled,
+			register: func(ctx context.Context, manager *subagent.Manager) (func(), error) {
+				return registerReviewer(ctx, manager, reviewer.Request{
+					LLM:              cfg.SubagentLLMConfig(cfg.Subagents.Reviewer),
+					RepoPath:         r.RepoPath,
+					UserInstructions: r.UserInstructions,
+					Classifier:       r.Classifier,
+				})
+			},
+		},
+		{
+			name:    "researcher",
+			enabled: cfg.Subagents.Researcher.Enabled,
+			register: func(ctx context.Context, manager *subagent.Manager) (func(), error) {
+				return registerResearcher(ctx, manager, researcher.Request{
+					LLM:        cfg.SubagentLLMConfig(cfg.Subagents.Researcher),
+					RepoPath:   r.RepoPath,
+					Classifier: r.Classifier,
+				})
+			},
+		},
+	}
 }
 
 func (t *Team) ChatOption() chat.Option {

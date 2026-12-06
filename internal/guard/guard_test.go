@@ -15,6 +15,7 @@ import (
 	"github.com/jjmrocha/ai-toolkit/decision"
 	"github.com/jjmrocha/ai-toolkit/llm"
 	"github.com/jjmrocha/ai-toolkit/tools"
+	"github.com/jjmrocha/joe/internal/config"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -431,7 +432,7 @@ Constraints:
 		classifier := answering(0.1)
 		interceptor := interceptorFor(t, classifier, Paths{Repo: testRepoPath, KB: testKBPath})
 		// when
-		result := interceptor(t.Context(), shellCallOfInputSize(t, maxInputBytes+1))
+		result := interceptor(t.Context(), shellCallOfInputSize(t, config.ClassifierMaxInputBytes+1))
 		// then
 		require.ErrorIs(t, result, ErrToolCallTooLarge)
 		assert.Empty(t, classifier.requests)
@@ -442,11 +443,11 @@ Constraints:
 		classifier := answering(0.1)
 		interceptor := interceptorFor(t, classifier, Paths{Repo: testRepoPath, KB: testKBPath})
 		// when
-		result := interceptor(t.Context(), shellCallOfInputSize(t, maxInputBytes))
+		result := interceptor(t.Context(), shellCallOfInputSize(t, config.ClassifierMaxInputBytes))
 		// then
 		require.NoError(t, result)
 		require.Len(t, classifier.requests, 1)
-		assert.Len(t, classifier.requests[0].State, maxInputBytes)
+		assert.Len(t, classifier.requests[0].State, config.ClassifierMaxInputBytes)
 	})
 
 	t.Run("allows a call too big to classify to a tool judged safe", func(t *testing.T) {
@@ -455,7 +456,7 @@ Constraints:
 		interceptor := interceptorFor(t, classifier, Paths{Repo: testRepoPath, KB: testKBPath})
 		require.NoError(t, interceptor(t.Context(), shellCall("date")))
 		// when
-		result := interceptor(t.Context(), shellCallOfInputSize(t, maxInputBytes+1))
+		result := interceptor(t.Context(), shellCallOfInputSize(t, config.ClassifierMaxInputBytes+1))
 		// then
 		require.NoError(t, result)
 		assert.Len(t, classifier.requests, 1)

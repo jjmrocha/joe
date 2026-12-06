@@ -4,13 +4,14 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/jjmrocha/ai-toolkit/agent"
 	"github.com/jjmrocha/ai-toolkit/decision"
 	"github.com/jjmrocha/ai-toolkit/llm"
+	"github.com/jjmrocha/ai-toolkit/mcp"
 	"github.com/jjmrocha/ai-toolkit/packs"
 	"github.com/jjmrocha/ai-toolkit/subagent"
 	"github.com/jjmrocha/ai-toolkit/tools"
 	"github.com/jjmrocha/joe/internal/guard"
+	"github.com/jjmrocha/joe/internal/subagents/child"
 	"github.com/jjmrocha/joe/internal/subagents/researcher/prompt"
 	"github.com/jjmrocha/joe/internal/toolpacks"
 )
@@ -31,59 +32,28 @@ type Request struct {
 	Classifier *decision.Decision
 }
 
-func Register(ctx context.Context, manager *subagent.Manager, r Request) (closeFn func(), err error) {
-	// Initialize the model
-	llmClient, err := llm.New(ctx, r.LLM)
-	if err != nil {
-		return nil, fmt.Errorf("model: %w", err)
-	}
+func Register(ctx context.Context, manager *subagent.Manager, r Request) (func(), error) {
+	return child.Register(ctx, manager, r.LLM, r.Classifier, child.Spec{
+		Name:        name,
+		Description: description,
+		Guard:       guard.Paths{Repo: r.RepoPath},
+		OpenPacks:   openPacks,
+		Prompt: func(toolInstructions []mcp.Instruction) string {
+			return prompt.Build(prompt.Request{ToolInstructions: toolInstructions})
+		},
+	})
+}
 
-	// Initialize the toolbox
-	toolBox := tools.NewToolBox()
-
-	if err = guard.Protect(toolBox, r.Classifier, guard.Paths{Repo: r.RepoPath}); err != nil {
-		return nil, fmt.Errorf("guard: %w", err)
-	}
-
-	// Register tools
-	var toolPacks toolpacks.Set
-
-	defer func() {
-		if err != nil {
-			toolPacks.Close()
-		}
-	}()
-
+func openPacks(ctx context.Context, toolBox *tools.ToolBox, toolPacks *toolpacks.Set) error {
 	webConfig := packs.WebConfig{NoToolPrefix: true}
-	if err = toolPacks.Add(webTools(ctx, toolBox, webConfig)); err != nil {
-		return nil, fmt.Errorf("web tools: %w", err)
+	if err := toolPacks.Add(webTools(ctx, toolBox, webConfig)); err != nil {
+		return fmt.Errorf("web tools: %w", err)
 	}
 
 	libConfig := packs.LibraryConfig{NoToolPrefix: true}
-	if err = toolPacks.Add(libraryTools(ctx, toolBox, libConfig)); err != nil {
-		return nil, fmt.Errorf("library tools: %w", err)
+	if err := toolPacks.Add(libraryTools(ctx, toolBox, libConfig)); err != nil {
+		return fmt.Errorf("library tools: %w", err)
 	}
 
-	// Initialize the agent
-	researcherAgent, err := agent.New(agent.Config{}, llmClient)
-	if err != nil {
-		return nil, fmt.Errorf("agent: %w", err)
-	}
-
-	// Register the researcher
-	researcherConfig := subagent.Config{
-		Name:        name,
-		Description: description,
-		Prompt: prompt.Build(prompt.Request{
-			ToolInstructions: toolPacks.Instructions(),
-		}),
-		Agent:   researcherAgent,
-		ToolBox: toolBox,
-	}
-
-	if err = manager.Register(researcherConfig); err != nil {
-		return nil, err
-	}
-
-	return toolPacks.Close, nil
+	return nil
 }

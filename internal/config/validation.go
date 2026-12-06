@@ -84,7 +84,7 @@ func validateLLM(cfg LLM) []error {
 		return problems
 	}
 
-	if cfg.APIKeyEnv == "" || os.Getenv(cfg.APIKeyEnv) == "" {
+	if apiKeyMissing(cfg.APIKeyEnv) {
 		problems = append(problems, fmt.Errorf("%w: %s", ErrMissingAPIKey, cfg.APIKeyEnv))
 	}
 
@@ -124,9 +124,13 @@ func validateClassifier(cfg Classifier) []error {
 		return problems
 	}
 
-	if cfg.APIKeyEnv == "" || os.Getenv(cfg.APIKeyEnv) == "" {
+	if apiKeyMissing(cfg.APIKeyEnv) {
 		problems = append(problems, fmt.Errorf("classifier: %w: %s", ErrMissingAPIKey, cfg.APIKeyEnv))
 	}
 
 	return problems
+}
+
+func apiKeyMissing(envName string) bool {
+	return envName == "" || os.Getenv(envName) == ""
 }

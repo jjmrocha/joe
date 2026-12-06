@@ -9,13 +9,13 @@ import (
 	"github.com/jjmrocha/ai-toolkit/llm"
 	"github.com/jjmrocha/ai-toolkit/tools"
 	"github.com/jjmrocha/go-algo/cache"
+	"github.com/jjmrocha/joe/internal/config"
 )
 
 const (
 	blockThreshold    = 0.8
 	toolSafeThreshold = 0.2
 	classifyTimeout   = 5 * time.Second
-	maxInputBytes     = 64_000
 	callQuestionID    = "violates"
 	toolQuestionID    = "tool-safe"
 	cacheCapacity     = 256
@@ -76,7 +76,7 @@ func (g *interceptor) check(ctx context.Context, call llm.ToolCall) error {
 		return nil
 	}
 
-	if len(input) > maxInputBytes {
+	if len(input) > config.ClassifierMaxInputBytes {
 		return ErrToolCallTooLarge
 	}
 

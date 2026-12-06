@@ -14,6 +14,7 @@ import (
 	"github.com/jjmrocha/ai-toolkit/decision"
 	"github.com/jjmrocha/ai-toolkit/llm"
 	"github.com/jjmrocha/ai-toolkit/skills"
+	"github.com/jjmrocha/joe/internal/config"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -257,14 +258,14 @@ func TestInterceptor(t *testing.T) {
 		// given
 		server := newDecisionServer(t, noneOption)
 		intercept := newInterceptor(t, server, "")
-		lastReply := strings.Repeat("é", maxStateBytes) + "Which approach?"
+		lastReply := strings.Repeat("é", config.ClassifierMaxInputBytes) + "Which approach?"
 		// when
 		intercept(conversation(lastReply), "approach 1")
 		// then
 		requests := server.received(t)
 		require.Len(t, requests, 1)
 		result := requests[0].State
-		assert.LessOrEqual(t, len(result), maxStateBytes)
+		assert.LessOrEqual(t, len(result), config.ClassifierMaxInputBytes)
 		assert.Contains(t, result, "Which approach?\n</last-reply>\n<message>\napproach 1\n</message>\n")
 		assert.True(t, strings.HasPrefix(result, "<last-reply>\né"))
 	})
@@ -274,7 +275,7 @@ func TestInterceptor(t *testing.T) {
 		server := newDecisionServer(t, "new-capability")
 		intercept := newInterceptor(t, server, "")
 		// when
-		result := intercept(nil, strings.Repeat("x", maxStateBytes))
+		result := intercept(nil, strings.Repeat("x", config.ClassifierMaxInputBytes))
 		// then
 		assert.Empty(t, result)
 		assert.Empty(t, server.received(t))

@@ -14,12 +14,7 @@ const (
 )
 
 func ProfilePath(name string) (string, error) {
-	dir, err := Dir()
-	if err != nil {
-		return "", err
-	}
-
-	return filepath.Join(dir, name+".json"), nil
+	return configPath(name + ".json")
 }
 
 func Dir() (string, error) {
@@ -36,37 +31,26 @@ func Dir() (string, error) {
 }
 
 func SkillsDir() (string, error) {
-	dir, err := Dir()
-	if err != nil {
-		return "", err
-	}
-
-	return filepath.Join(dir, skillsFolder), nil
+	return configPath(skillsFolder)
 }
 
 func CodingSkillsDir() (string, error) {
-	dir, err := Dir()
-	if err != nil {
-		return "", err
-	}
-
-	return filepath.Join(dir, codingSkillsFolder), nil
+	return configPath(codingSkillsFolder)
 }
 
 func SessionsDir() (string, error) {
-	dir, err := Dir()
-	if err != nil {
-		return "", err
-	}
-
-	return filepath.Join(dir, sessionsFolder), nil
+	return configPath(sessionsFolder)
 }
 
 func DebugDir() (string, error) {
+	return configPath(debugFolder)
+}
+
+func configPath(name string) (string, error) {
 	dir, err := Dir()
 	if err != nil {
 		return "", err
 	}
 
-	return filepath.Join(dir, debugFolder), nil
+	return filepath.Join(dir, name), nil
 }

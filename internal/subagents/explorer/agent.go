@@ -4,15 +4,15 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/jjmrocha/ai-toolkit/agent"
 	"github.com/jjmrocha/ai-toolkit/decision"
 	"github.com/jjmrocha/ai-toolkit/llm"
+	"github.com/jjmrocha/ai-toolkit/mcp"
 	"github.com/jjmrocha/ai-toolkit/packs"
-	toolkitskills "github.com/jjmrocha/ai-toolkit/skills"
 	"github.com/jjmrocha/ai-toolkit/subagent"
 	"github.com/jjmrocha/ai-toolkit/tools"
 	"github.com/jjmrocha/joe/internal/guard"
 	"github.com/jjmrocha/joe/internal/skills"
+	"github.com/jjmrocha/joe/internal/subagents/child"
 	"github.com/jjmrocha/joe/internal/subagents/explorer/prompt"
 	"github.com/jjmrocha/joe/internal/toolpacks"
 )
@@ -31,46 +31,38 @@ type Request struct {
 	Classifier *decision.Decision
 }
 
-func Register(ctx context.Context, manager *subagent.Manager, r Request) (closeFn func(), err error) {
-	// Initialize the model
-	llmClient, err := llm.New(ctx, r.LLM)
-	if err != nil {
-		return nil, fmt.Errorf("model: %w", err)
-	}
-
-	// Initialize the skills collection
-	var skillCollection *toolkitskills.Collection
-
+func Register(ctx context.Context, manager *subagent.Manager, r Request) (func(), error) {
+	var skillNames []string
 	if r.KBPath != "" {
-		skillCollection, err = skills.LoadBuiltIn(skills.KnowledgeBase)
-		if err != nil {
-			return nil, fmt.Errorf("skills: %w", err)
-		}
+		skillNames = []string{skills.KnowledgeBase}
 	}
 
-	// Initialize the toolbox
-	toolBox := tools.NewToolBox()
+	return child.Register(ctx, manager, r.LLM, r.Classifier, child.Spec{
+		Name:        name,
+		Description: description,
+		Skills:      skillNames,
+		Guard:       guard.Paths{Repo: r.RepoPath, KB: r.KBPath},
+		OpenPacks: func(ctx context.Context, toolBox *tools.ToolBox, toolPacks *toolpacks.Set) error {
+			return openPacks(ctx, toolBox, toolPacks, r)
+		},
+		Prompt: func(toolInstructions []mcp.Instruction) string {
+			return prompt.Build(prompt.Request{
+				RepoPath:         r.RepoPath,
+				KBPath:           r.KBPath,
+				ToolInstructions: toolInstructions,
+			})
+		},
+	})
+}
 
-	if err = guard.Protect(toolBox, r.Classifier, guard.Paths{Repo: r.RepoPath, KB: r.KBPath}); err != nil {
-		return nil, fmt.Errorf("guard: %w", err)
-	}
-
-	// Register tools
-	var toolPacks toolpacks.Set
-
-	defer func() {
-		if err != nil {
-			toolPacks.Close()
-		}
-	}()
-
+func openPacks(ctx context.Context, toolBox *tools.ToolBox, toolPacks *toolpacks.Set, r Request) error {
 	codeConfig := packs.CodingConfig{
 		Project:      r.RepoPath,
 		ReadOnly:     true,
 		NoToolPrefix: true,
 	}
-	if err = toolPacks.Add(codingTools(ctx, toolBox, codeConfig)); err != nil {
-		return nil, fmt.Errorf("coding tools: %w", err)
+	if err := toolPacks.Add(codingTools(ctx, toolBox, codeConfig)); err != nil {
+		return fmt.Errorf("coding tools: %w", err)
 	}
 
 	if r.KBPath != "" {
@@ -78,34 +70,10 @@ func Register(ctx context.Context, manager *subagent.Manager, r Request) (closeF
 			Path:     r.KBPath,
 			ReadOnly: true,
 		}
-		if err = toolPacks.Add(packs.FileTools(toolBox, fileConfig)); err != nil {
-			return nil, fmt.Errorf("knowledge-base tools: %w", err)
+		if err := toolPacks.Add(packs.FileTools(toolBox, fileConfig)); err != nil {
+			return fmt.Errorf("knowledge-base tools: %w", err)
 		}
 	}
 
-	// Initialize the agent
-	explorerAgent, err := agent.New(agent.Config{}, llmClient)
-	if err != nil {
-		return nil, fmt.Errorf("agent: %w", err)
-	}
-
-	// Register the explorer
-	explorerConfig := subagent.Config{
-		Name:        name,
-		Description: description,
-		Prompt: prompt.Build(prompt.Request{
-			RepoPath:         r.RepoPath,
-			KBPath:           r.KBPath,
-			ToolInstructions: toolPacks.Instructions(),
-		}),
-		Agent:   explorerAgent,
-		ToolBox: toolBox,
-		Skills:  skillCollection,
-	}
-
-	if err = manager.Register(explorerConfig); err != nil {
-		return nil, err
-	}
-
-	return toolPacks.Close, nil
+	return nil
 }

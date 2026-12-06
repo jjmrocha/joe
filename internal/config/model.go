@@ -13,6 +13,8 @@ import (
 	"github.com/jjmrocha/joe/internal/instructions"
 )
 
+const ClassifierMaxInputBytes = 64_000
+
 type Config struct {
 	Instructions instructions.Kind `json:"instructions"`
 	KBPath       string            `json:"kb-path,omitempty"`

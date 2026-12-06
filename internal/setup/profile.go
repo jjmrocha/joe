@@ -101,8 +101,7 @@ func askProfile(in *bufio.Reader, out io.Writer) (answers, error) {
 
 	_, _ = fmt.Fprintln(out)
 
-	given.classifierProvider, given.classifierModel, given.classifierAPIKeyEnv, err = askClassifier(in, out)
-	if err != nil {
+	if err = askClassifier(in, out, &given); err != nil {
 		return given, err
 	}
 
@@ -122,27 +121,26 @@ func askKBPath(in *bufio.Reader, out io.Writer) (string, error) {
 	return askPath(in, out, "Knowledge base folder")
 }
 
-func askClassifier(in *bufio.Reader, out io.Writer) (provider decision.Provider, model, apiKeyEnv string, err error) {
-	provider, err = askChoice(in, out, "Classifier provider", config.ClassifierProviders())
+func askClassifier(in *bufio.Reader, out io.Writer, given *answers) error {
+	var err error
+
+	given.classifierProvider, err = askChoice(in, out, "Classifier provider", config.ClassifierProviders())
 	if err != nil {
-		return "", "", "", err
+		return err
 	}
 
-	model, err = askMatching(in, out, "Classifier model name", modelPattern)
+	given.classifierModel, err = askMatching(in, out, "Classifier model name", modelPattern)
 	if err != nil {
-		return "", "", "", err
+		return err
 	}
 
-	if provider == decision.ProviderOllama {
-		return provider, model, "", nil
+	if given.classifierProvider == decision.ProviderOllama {
+		return nil
 	}
 
-	apiKeyEnv, err = askMatching(in, out, "Name of the classifier API key variable", keyEnvPattern)
-	if err != nil {
-		return "", "", "", err
-	}
+	given.classifierAPIKeyEnv, err = askMatching(in, out, "Name of the classifier API key variable", keyEnvPattern)
 
-	return provider, model, apiKeyEnv, nil
+	return err
 }
 
 func renderProfile(given answers) ([]byte, error) {

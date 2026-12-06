@@ -4,11 +4,12 @@ import (
 	"errors"
 	"io/fs"
 	"os"
-	"regexp"
 	"strings"
+
+	"github.com/jjmrocha/joe/internal/xmltag"
 )
 
-var closingTagPattern = regexp.MustCompile(`(?i)</\s*(user-instructions|block)\b(\s*>)?`)
+var stripClosingTags = xmltag.ClosingTagStripper("user-instructions", "block")
 
 func Load(kind Kind, paths Paths) ([]Block, error) {
 	return read(kind.files(paths))
@@ -44,12 +45,4 @@ func sanitize(content []byte) string {
 	str := string(content)
 	body := strings.TrimRight(str, "\n")
 	return stripClosingTags(body)
-}
-
-func stripClosingTags(content string) string {
-	for closingTagPattern.MatchString(content) {
-		content = closingTagPattern.ReplaceAllLiteralString(content, "")
-	}
-
-	return content
 }
