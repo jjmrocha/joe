@@ -175,7 +175,7 @@ func (p *fakePack) Close() error {
 	return nil
 }
 
-func (p *fakePack) Instructions(_ context.Context) *mcp.Instruction {
+func (p *fakePack) Instructions() *mcp.Instruction {
 	return &mcp.Instruction{Name: "serena", Text: serenaManual}
 }
 

@@ -1,7 +1,6 @@
 package toolpacks
 
 import (
-	"context"
 	"slices"
 
 	"github.com/jjmrocha/ai-toolkit/mcp"
@@ -28,11 +27,11 @@ func (s *Set) Close() {
 	}
 }
 
-func (s *Set) Instructions(ctx context.Context) []mcp.Instruction {
+func (s *Set) Instructions() []mcp.Instruction {
 	var instructions []mcp.Instruction
 
 	for _, pack := range s.opened {
-		if instruction := pack.Instructions(ctx); instruction != nil {
+		if instruction := pack.Instructions(); instruction != nil {
 			instructions = append(instructions, *instruction)
 		}
 	}

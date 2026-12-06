@@ -19,7 +19,7 @@ import (
 
 const modelInfo = `{"model_info":{"general.architecture":"test","test.context_length":8192}}`
 
-func newAgent(t *testing.T) *agent.Agent {
+func newAgent(t *testing.T) (*agent.Agent, *llm.LLM) {
 	t.Helper()
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -34,13 +34,15 @@ func newAgent(t *testing.T) *agent.Agent {
 	ag, err := agent.New(agent.Config{}, model)
 	require.NoError(t, err)
 
-	return ag
+	return ag, model
 }
 
 func registered(t *testing.T, options []chat.Option) []command.Command {
 	t.Helper()
 
-	return chat.New("", newAgent(t), options...).Commands()
+	ag, model := newAgent(t)
+
+	return chat.New("", ag, model, options...).Commands()
 }
 
 func registeredSkills(t *testing.T, options []chat.Option) map[string]string {

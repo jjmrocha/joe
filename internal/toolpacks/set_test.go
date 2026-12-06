@@ -1,7 +1,6 @@
 package toolpacks
 
 import (
-	"context"
 	"errors"
 	"testing"
 
@@ -24,7 +23,7 @@ func (p recordingPack) Close() error {
 	return nil
 }
 
-func (p recordingPack) Instructions(context.Context) *mcp.Instruction {
+func (p recordingPack) Instructions() *mcp.Instruction {
 	return p.instruction
 }
 
@@ -83,7 +82,7 @@ func TestSetInstructions(t *testing.T) {
 		require.NoError(t, set.Add(recordingPack{name: "shell", closed: &closed, instruction: &shell}, nil))
 		expected := []mcp.Instruction{date, shell}
 		// when
-		result := set.Instructions(t.Context())
+		result := set.Instructions()
 		// then
 		assert.Equal(t, expected, result)
 	})
@@ -94,7 +93,7 @@ func TestSetInstructions(t *testing.T) {
 		var set Set
 		require.NoError(t, set.Add(recordingPack{name: "silent", closed: &closed}, nil))
 		// when
-		result := set.Instructions(t.Context())
+		result := set.Instructions()
 		// then
 		assert.Empty(t, result)
 	})

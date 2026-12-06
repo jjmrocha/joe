@@ -33,7 +33,6 @@ var exportedAt = time.Date(2026, time.October, 7, 14, 30, 15, 500_000_000, time.
 type fakeSource struct {
 	id       string
 	messages []llm.Message
-	model    *llm.LLM
 }
 
 func (f fakeSource) SessionID() string {
@@ -42,10 +41,6 @@ func (f fakeSource) SessionID() string {
 
 func (f fakeSource) Messages() []llm.Message {
 	return f.messages
-}
-
-func (f fakeSource) LLM() *llm.LLM {
-	return f.model
 }
 
 type stream int
@@ -178,7 +173,7 @@ func readSession(t *testing.T, dir, id string) (file, string) {
 func TestExportCommand(t *testing.T) {
 	t.Run("is named export", func(t *testing.T) {
 		// given
-		cmd := ExportCommand(fakeSource{}, "/work/repo")
+		cmd := ExportCommand(fakeSource{}, nil, "/work/repo")
 		// when
 		result := []string{cmd.Name(), cmd.Help()}
 		// then
@@ -201,8 +196,8 @@ func TestExportCommand(t *testing.T) {
 		// given
 		dir := sessionsDir(t)
 		src := session(conversation())
-		src.model = newModel(t)
-		runExport(t, src)
+		cmd := exportCmd{src: src, model: newModel(t), repoPath: debugRepo, now: func() time.Time { return exportedAt }}
+		cmd.Run(&fakeContext{}, "")
 		// when
 		result, _ := readSession(t, dir, src.id)
 		// then
@@ -347,7 +342,7 @@ func TestExportCommand(t *testing.T) {
 		dir := sessionsDir(t)
 		ctx := &fakeContext{}
 		// when
-		ExportCommand(fakeSource{}, "/work/repo").Run(ctx, "")
+		ExportCommand(fakeSource{}, nil, "/work/repo").Run(ctx, "")
 		// then
 		assert.Equal(t, []printed{{kind: infoStream, text: "No session to export."}}, ctx.lines)
 		assert.NoDirExists(t, dir)
@@ -360,7 +355,7 @@ func TestExportCommand(t *testing.T) {
 		require.NoError(t, os.WriteFile(dir, nil, 0o600))
 		ctx := &fakeContext{}
 		// when
-		ExportCommand(session(conversation()), "/work/repo").Run(ctx, "")
+		ExportCommand(session(conversation()), nil, "/work/repo").Run(ctx, "")
 		// then
 		require.Len(t, ctx.lines, 1)
 		assert.Equal(t, errorStream, ctx.lines[0].kind)

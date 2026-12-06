@@ -82,11 +82,14 @@ func Register(ctx context.Context, manager *subagent.Manager, r Request) (closeF
 		Prompt: prompt.Build(prompt.Request{
 			RepoPath:         r.RepoPath,
 			UserInstructions: r.UserInstructions,
-			ToolInstructions: toolPacks.Instructions(ctx),
+			ToolInstructions: toolPacks.Instructions(),
 		}),
+		Agent:   reviewerAgent,
+		ToolBox: toolBox,
+		Skills:  skillCollection,
 	}
 
-	if err = manager.Register(reviewerConfig, reviewerAgent, toolBox, skillCollection); err != nil {
+	if err = manager.Register(reviewerConfig); err != nil {
 		return nil, err
 	}
 

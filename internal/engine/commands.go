@@ -3,6 +3,7 @@ package engine
 import (
 	"github.com/jjmrocha/ai-chat/chat"
 	"github.com/jjmrocha/ai-toolkit/agent"
+	"github.com/jjmrocha/ai-toolkit/llm"
 	"github.com/jjmrocha/ai-toolkit/mcp"
 	toolkitskills "github.com/jjmrocha/ai-toolkit/skills"
 	"github.com/jjmrocha/joe/internal/session"
@@ -32,6 +33,7 @@ type commandsRequest struct {
 	mcpManager *mcp.Manager
 	skills     *toolkitskills.Collection
 	agent      *agent.Agent
+	model      *llm.LLM
 }
 
 func buildCommands(r *commandsRequest) []chat.Option {
@@ -50,6 +52,6 @@ func buildCommands(r *commandsRequest) []chat.Option {
 		chat.WithEffortCommand(),
 		chat.WithCompactCommand(),
 		chat.WithSkills(r.skills),
-		chat.WithCommand(session.ExportCommand(r.agent, r.repoPath)),
+		chat.WithCommand(session.ExportCommand(r.agent, r.model, r.repoPath)),
 	)
 }

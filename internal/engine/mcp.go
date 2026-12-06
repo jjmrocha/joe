@@ -14,12 +14,16 @@ type progress interface {
 	Println(text string)
 }
 
-func newMCPManager(tb *tools.ToolBox, clients []mcp.ClientConfig) *mcp.Manager {
+func newMCPManager(tb *tools.ToolBox, clients []mcp.ClientConfig) (*mcp.Manager, error) {
 	mcpManager := mcp.NewManager(tb)
 
-	fn.ForEach(clients, mcpManager.Register)
+	for _, client := range clients {
+		if err := mcpManager.Register(client); err != nil {
+			return nil, fmt.Errorf("%s: %w", client.Name, err)
+		}
+	}
 
-	return mcpManager
+	return mcpManager, nil
 }
 
 func startMCPs(ctx context.Context, mcpManager *mcp.Manager, names []string, line progress) {

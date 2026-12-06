@@ -72,7 +72,11 @@ func Run(ctx context.Context, cfg *config.Config, sessionID string, debug bool) 
 	}
 
 	// Initialize the  MCP manager
-	mcpManager := newMCPManager(toolBox, cfg.MCPClients())
+	mcpManager, err := newMCPManager(toolBox, cfg.MCPClients())
+	if err != nil {
+		return fmt.Errorf("mcp: %w", err)
+	}
+
 	defer mcpManager.Close()
 
 	waiting := ui.StartWaiting(ctx, "Starting joe…")
@@ -136,8 +140,9 @@ func Run(ctx context.Context, cfg *config.Config, sessionID string, debug bool) 
 		mcpManager: mcpManager,
 		skills:     skillCollection,
 		agent:      codingAgent,
+		model:      llmClient,
 	})
-	chatAgent := chat.New("JOE", codingAgent, append(commands, team.ChatOption())...)
+	chatAgent := chat.New("JOE", codingAgent, llmClient, append(commands, team.ChatOption())...)
 
 	// Build prompt
 	sysPrompt := prompt.Build(prompt.Request{
@@ -147,7 +152,7 @@ func Run(ctx context.Context, cfg *config.Config, sessionID string, debug bool) 
 		WithExplorer:     cfg.Subagents.Explorer.Enabled,
 		WithReviewer:     cfg.Subagents.Reviewer.Enabled,
 		WithResearcher:   cfg.Subagents.Researcher.Enabled,
-		ToolInstructions: append(mcpManager.Instructions(), toolPacks.Instructions(ctx)...),
+		ToolInstructions: append(mcpManager.Instructions(), toolPacks.Instructions()...),
 	})
 
 	// Set session

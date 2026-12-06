@@ -176,8 +176,8 @@ func registerFake(t *testing.T, manager *subagent.Manager, name, description str
 	child, err := agent.New(agent.Config{}, newModel(t, onChat))
 	require.NoError(t, err)
 
-	fakeConfig := subagent.Config{Name: name, Description: description}
-	require.NoError(t, manager.Register(fakeConfig, child, nil, nil))
+	fakeConfig := subagent.Config{Name: name, Description: description, Agent: child}
+	require.NoError(t, manager.Register(fakeConfig))
 }
 
 func newClassifier(t *testing.T) *decision.Decision {
@@ -406,13 +406,15 @@ func TestStart(t *testing.T) {
 	})
 }
 
-func newMainAgent(t *testing.T) *agent.Agent {
+func newMainAgent(t *testing.T) (*agent.Agent, *llm.LLM) {
 	t.Helper()
 
-	mainAgent, err := agent.New(agent.Config{}, newModel(t, func() {}))
+	model := newModel(t, func() {})
+
+	mainAgent, err := agent.New(agent.Config{}, model)
 	require.NoError(t, err)
 
-	return mainAgent
+	return mainAgent, model
 }
 
 func TestTeamChatOption(t *testing.T) {
@@ -425,7 +427,8 @@ func TestTeamChatOption(t *testing.T) {
 		require.NoError(t, err)
 		t.Cleanup(team.Close)
 
-		chatCore := chat.New("JOE", newMainAgent(t), team.ChatOption())
+		mainAgent, model := newMainAgent(t)
+		chatCore := chat.New("JOE", mainAgent, model, team.ChatOption())
 
 		var seen []string
 
@@ -446,8 +449,10 @@ func TestTeamChatOption(t *testing.T) {
 
 		team, err := Start(t.Context(), tools.NewToolBox(), Request{Config: newConfig(false, false), RepoPath: testRepoPath, Progress: &fakeProgress{}})
 		require.NoError(t, err)
+
+		mainAgent, model := newMainAgent(t)
 		// when
-		chatCore := chat.New("JOE", newMainAgent(t), team.ChatOption())
+		chatCore := chat.New("JOE", mainAgent, model, team.ChatOption())
 		// then
 		assert.Empty(t, chatCore.Progress().Subagent)
 	})
