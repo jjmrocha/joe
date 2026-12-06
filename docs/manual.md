@@ -360,7 +360,7 @@ Each profile is complete: joe runs exactly what the file says, with no merging a
 | `llm.models` | Models `/model` switches between |
 | `llm.effort` | `off`, `low`, `medium` or `max`. Setup writes `medium` |
 | `skills` | Your extra skills by name, from `~/.config/joe/skills` |
-| `mcps` | MCP servers: `command`, `args`, `env` (variables inherited from joe), `timeout` in seconds (`0` or absent: 60) |
+| `mcps` | MCP servers: `command` (required), `args`, `env` (variables inherited from joe), `timeout` in seconds (`0` or absent: 60) |
 | `mcps-on` | Servers started at launch; start others with `/mcp on <name>` |
 | `classifier` | Model behind the guard and `decision_*`. Required |
 | `classifier.provider` | `openrouter` or `ollama` |
@@ -398,6 +398,7 @@ joe validates the whole profile before the session opens and lists every fault a
 | `effort is not off, low, medium or max` | Unknown `llm.effort` | Use one of the four |
 | `model is not set` | Empty `llm.model` or `classifier.model` | Set it |
 | `mcps-on names a server that is not registered` | `mcps-on` lists a name missing from `mcps` | Add the server to `mcps` or remove the name |
+| `mcp: <name>: MCP command is required` | An `mcps` entry has no `command` | Add the command, or remove the entry |
 | `instructions is not claude or agents` | Unknown `instructions` | Use `claude` or `agents` |
 | `unknown field "harness"` | Profile written before `harness` was renamed | Rename the key to `instructions` |
 | `kb-path is not absolute` | Relative or `~`-prefixed path | Spell it out in full |
