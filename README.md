@@ -28,7 +28,7 @@ $ joe
 
   Loading knowledge-base (kb_path configured)
 
-● file_read(path="wiki/joe/index.md")
+● kbase_read(path="wiki/joe/index.md")
   ⎿ <10.5 KB> · 240ms
 
 ● find_symbol(include_body=true, name_path_pattern="buildCommands", relative_path="internal/engine/commands.go")

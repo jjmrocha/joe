@@ -7,6 +7,8 @@ import (
 	"github.com/jjmrocha/ai-toolkit/packs"
 )
 
+const KBToolPrefix = "kbase"
+
 type Set struct {
 	opened []packs.ToolPack
 }

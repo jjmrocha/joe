@@ -307,10 +307,10 @@ func TestRegister(t *testing.T) {
 
 		request := server.firstRequest(t)
 		toolNames := request.toolNames()
-		assert.Subset(t, toolNames, []string{testSerenaTool, "file_read", "file_list", "file_search", "skill_load"})
-		assert.NotContains(t, toolNames, "file_write")
-		assert.NotContains(t, toolNames, "file_edit")
-		assert.NotContains(t, toolNames, "file_delete")
+		assert.Subset(t, toolNames, []string{testSerenaTool, "kbase_read", "kbase_list", "kbase_search", "skill_load"})
+		assert.NotContains(t, toolNames, "kbase_write")
+		assert.NotContains(t, toolNames, "kbase_edit")
+		assert.NotContains(t, toolNames, "kbase_delete")
 		assert.Contains(t, request.systemMessage(), "kb_path="+kbPath+"\n")
 	})
 

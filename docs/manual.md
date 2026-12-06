@@ -54,7 +54,7 @@ Name of the classifier API key variable: OPEN_ROUTER_KEY
 |---|---|
 | Provider, Model, API key variable | The model joe talks to. The key question is skipped on Ollama |
 | Instructions | Which instruction files joe reads ([Your own instructions](#your-own-instructions)). Pick `claude` if you keep a `~/.claude/CLAUDE.md` |
-| Knowledge base | Whether joe gets the `file_*` tools. The folder must exist; joe asks until it does. `~` is expanded and the full path stored |
+| Knowledge base | Whether joe gets the `kbase_*` tools. The folder must exist; joe asks until it does. `~` is expanded and the full path stored |
 | Classifier provider, model name, API key variable | The model behind the guard and the `decision_*` tools. It is required. It runs on OpenRouter (JEV or an equivalent model) or on a local Ollama server. The key question is skipped on Ollama |
 
 The folder question appears only after `yes`. Setup writes `effort: medium`, registers two MCP servers (both off) and clones the skills:
@@ -224,12 +224,12 @@ joe reads the knowledge base before it works. It writes plans on its own; the wi
 
 ### Tools
 
-With `kb-path` set, joe gets seven tools confined to that folder: `file_read`, `file_write`, `file_edit`, `file_list`, `file_search`, `file_delete`, `file_workdir`. The repository stays Serena's.
+With `kb-path` set, joe gets seven tools confined to that folder: `kbase_read`, `kbase_write`, `kbase_edit`, `kbase_list`, `kbase_search`, `kbase_delete`, `kbase_workdir`. The explorer subagent gets the four that only read. The repository stays Serena's. The `kbase_` names keep these tools apart from Serena's `read_file`, `find_file` and `list_dir`, which reach only the repository.
 
 ### `kb-path` rules
 
 - Absolute, and the folder must exist; joe never creates it. A relative path fails profile validation; a missing folder fails with `opening root: …`.
-- Omit it and joe starts without the `file_*` tools and `/knowledge-base`.
+- Omit it and joe starts without the `kbase_*` tools and `/knowledge-base`.
 - The profile is the only source. A `kb_path` line in `CLAUDE.md` or `AGENTS.md` is quoted like any other line and otherwise ignored: a repository can't ship a KB root. The prompt names the path joe uses and tells the model to ignore others.
 - Each profile can name its own, so `joe work` and `joe personal` keep separate knowledge bases.
 

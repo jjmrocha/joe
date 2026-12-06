@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/jjmrocha/ai-toolkit/mcp"
+	"github.com/jjmrocha/joe/internal/toolpacks"
 	"github.com/stretchr/testify/assert"
 )
 
@@ -69,7 +70,7 @@ func TestBuild(t *testing.T) {
 		// then
 		assert.Contains(t, result, "<locations>\nrepository="+testRepoPath+"\nkb_path="+testKBPath+"\n</locations>\n")
 		assert.Contains(t, result, "load the knowledge-base skill and follow\n  its Query workflow only. Do not call skill_execute_file.")
-		assert.Contains(t, result, "Serena's\n  read_file, find_file, list_dir and search_for_pattern are not file_ tools.")
+		assert.Contains(t, result, "base with the "+toolpacks.KBToolPrefix+"_ tools only")
 	})
 
 	t.Run("renders each tool's instructions under its name, in name order", func(t *testing.T) {

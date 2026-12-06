@@ -12,6 +12,7 @@ import (
 	"github.com/jjmrocha/ai-toolkit/mcp"
 	"github.com/jjmrocha/joe/internal/guard"
 	"github.com/jjmrocha/joe/internal/instructions"
+	"github.com/jjmrocha/joe/internal/toolpacks"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -69,7 +70,7 @@ func TestBuild(t *testing.T) {
 		result := Build(request)
 		// then
 		assert.Contains(t, result, kbConfigured)
-		assert.Contains(t, result, "Serena's read_file, find_file, list_dir and search_for_pattern\nare not file_ tools: they reach only the repository.")
+		assert.Contains(t, result, "The tools whose names start with "+toolpacks.KBToolPrefix+"_ reach it")
 		assert.NotContains(t, result, kbNotConfigured)
 	})
 
@@ -80,6 +81,7 @@ func TestBuild(t *testing.T) {
 		result := Build(request)
 		// then
 		assert.Contains(t, result, kbNotConfigured)
+		assert.Contains(t, result, "the "+toolpacks.KBToolPrefix+"_ tools are not registered")
 		assert.NotContains(t, result, kbConfigured)
 		assert.NotContains(t, result, "→ knowledge-base")
 	})

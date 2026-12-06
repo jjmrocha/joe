@@ -230,7 +230,7 @@ func addMainAgentTools(ctx context.Context, toolPacks *toolpacks.Set, toolBox *t
 	}
 
 	if r.kbPath != "" {
-		if err := toolPacks.Add(packs.FileTools(toolBox, packs.FileConfig{Path: r.kbPath})); err != nil {
+		if err := toolPacks.Add(packs.FileTools(toolBox, packs.FileConfig{Path: r.kbPath, ToolPrefix: toolpacks.KBToolPrefix})); err != nil {
 			return fmt.Errorf("knowledge-base tools: %w", err)
 		}
 	}

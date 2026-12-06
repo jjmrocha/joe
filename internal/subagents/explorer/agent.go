@@ -67,8 +67,9 @@ func openPacks(ctx context.Context, toolBox *tools.ToolBox, toolPacks *toolpacks
 
 	if r.KBPath != "" {
 		fileConfig := packs.FileConfig{
-			Path:     r.KBPath,
-			ReadOnly: true,
+			Path:       r.KBPath,
+			ReadOnly:   true,
+			ToolPrefix: toolpacks.KBToolPrefix,
 		}
 		if err := toolPacks.Add(packs.FileTools(toolBox, fileConfig)); err != nil {
 			return fmt.Errorf("knowledge-base tools: %w", err)

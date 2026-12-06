@@ -26,6 +26,7 @@ import (
 	"github.com/jjmrocha/joe/internal/instructions"
 	"github.com/jjmrocha/joe/internal/skills"
 	"github.com/jjmrocha/joe/internal/subagents/reviewer/prompt"
+	"github.com/jjmrocha/joe/internal/toolpacks"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -293,7 +294,7 @@ func TestRegister(t *testing.T) {
 		toolNames := server.firstRequest(t).toolNames()
 		assert.Subset(t, toolNames, []string{testSerenaTool, "skill_load", "skill_load_file"})
 		for _, name := range toolNames {
-			assert.NotRegexp(t, "^file_", name)
+			assert.NotRegexp(t, "^"+toolpacks.KBToolPrefix+"_", name)
 		}
 	})
 
