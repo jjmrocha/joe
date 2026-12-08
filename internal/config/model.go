@@ -66,18 +66,7 @@ func (c *Config) LLMConfig() llm.Config {
 		Provider: c.LLM.Provider,
 		BaseURL:  c.LLM.BaseURL,
 		APIKey:   os.Getenv(c.LLM.APIKeyEnv),
-		Model:    c.LLM.Model,
-		Models:   c.LLM.Models,
-		Effort:   c.LLM.Effort,
 	}
-}
-
-func (c *Config) SubagentLLMConfig(s Subagent) llm.Config {
-	llmConfig := c.LLMConfig()
-	llmConfig.Model = s.Model
-	llmConfig.Effort = s.Effort
-
-	return llmConfig
 }
 
 func (c *Config) ClassifierConfig() decision.Config {

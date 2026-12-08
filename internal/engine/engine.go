@@ -27,7 +27,7 @@ import (
 
 func Run(ctx context.Context, cfg *config.Config, sessionID string, debug bool) error {
 	// Initialize models
-	llmClient, err := llm.New(ctx, cfg.LLMConfig())
+	llmClient, err := llm.New(cfg.LLMConfig())
 	if err != nil {
 		return fmt.Errorf("model: %w", err)
 	}
@@ -81,6 +81,7 @@ func Run(ctx context.Context, cfg *config.Config, sessionID string, debug bool) 
 	// Start subagents
 	team, err := subagents.Start(ctx, toolBox, subagents.Request{
 		Config:           cfg,
+		LLM:              llmClient,
 		RepoPath:         ws.repoPath,
 		UserInstructions: ws.repoInstructions,
 		Classifier:       classifier,
@@ -93,7 +94,9 @@ func Run(ctx context.Context, cfg *config.Config, sessionID string, debug bool) 
 	defer team.Close()
 
 	// Initialize the agent
-	codingAgent, err := agent.New(agent.Config{
+	codingAgent, err := agent.New(ctx, agent.Config{
+		Model:       cfg.LLM.Model,
+		Effort:      cfg.LLM.Effort,
 		Interceptor: routing.Interceptor(classifier, ws.skills, cfg.Skills, cfg.KBPath),
 	}, llmClient)
 	if err != nil {
@@ -118,9 +121,9 @@ func Run(ctx context.Context, cfg *config.Config, sessionID string, debug bool) 
 		mcpManager: mcpManager,
 		skills:     ws.skills,
 		agent:      codingAgent,
-		model:      llmClient,
+		models:     cfg.LLM.Models,
 	})
-	chatAgent := chat.New("JOE", codingAgent, llmClient, append(commands, team.ChatOption())...)
+	chatAgent := chat.New("JOE", codingAgent, append(commands, team.ChatOption())...)
 
 	// Build prompt
 	sysPrompt := buildPrompt(cfg, ws, append(mcpManager.Instructions(), toolPacks.Instructions()...))

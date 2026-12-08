@@ -11,17 +11,18 @@ import (
 type Source interface {
 	Messages() []llm.Message
 	SessionID() string
+	ModelInfo() *llm.ModelInfo
+	Effort() llm.Effort
 }
 
 type exportCmd struct {
 	src      Source
-	model    *llm.LLM
 	repoPath string
 	now      func() time.Time
 }
 
-func ExportCommand(src Source, model *llm.LLM, repoPath string) command.Command {
-	return exportCmd{src: src, model: model, repoPath: repoPath, now: time.Now}
+func ExportCommand(src Source, repoPath string) command.Command {
+	return exportCmd{src: src, repoPath: repoPath, now: time.Now}
 }
 
 func (exportCmd) Name() string {
@@ -39,7 +40,7 @@ func (c exportCmd) Run(ctx command.Context, _ string) {
 		return
 	}
 
-	tok, err := export(c.src, c.model, c.repoPath, msgs, c.now())
+	tok, err := export(c.src, c.repoPath, msgs, c.now())
 	if err != nil {
 		ctx.Error(fmt.Sprintf("export: %v", err))
 		return

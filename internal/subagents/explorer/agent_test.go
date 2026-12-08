@@ -234,7 +234,8 @@ func newRequest(t *testing.T, server *modelServer, kbPath string) Request {
 	t.Helper()
 
 	return Request{
-		LLM:        llm.Config{Provider: llm.ProviderOllama, Model: "test", BaseURL: server.url},
+		LLM:        newLLM(t, server.url),
+		Model:      "test",
 		RepoPath:   testRepoPath,
 		KBPath:     kbPath,
 		Classifier: fakeClassifier(t, safeVerdict),
@@ -412,4 +413,13 @@ func TestRegister(t *testing.T) {
 		assert.Zero(t, pack.runs.Load())
 		assert.Contains(t, server.lastRequest(t).toolResult(), guard.ErrToolCallRejected.Error())
 	})
+}
+
+func newLLM(t *testing.T, url string) *llm.LLM {
+	t.Helper()
+
+	client, err := llm.New(llm.Config{Provider: llm.ProviderOllama, BaseURL: url})
+	require.NoError(t, err)
+
+	return client
 }

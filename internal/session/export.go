@@ -11,19 +11,16 @@ import (
 	"github.com/jjmrocha/joe/internal/config"
 )
 
-func export(src Source, model *llm.LLM, repoPath string, msgs []llm.Message, exported time.Time) (string, error) {
+func export(src Source, repoPath string, msgs []llm.Message, exported time.Time) (string, error) {
+	info := src.ModelInfo()
 	session := file{
 		Session:  src.SessionID(),
 		Exported: exported.UTC().Truncate(time.Second),
 		Repo:     repoPath,
+		Provider: string(info.Provider),
+		Model:    info.Name,
+		Effort:   string(src.Effort()),
 		Messages: toMessages(msgs),
-	}
-
-	if model != nil {
-		info := model.ModelInfo()
-		session.Provider = string(info.Provider)
-		session.Model = info.Name
-		session.Effort = string(model.Effort())
 	}
 
 	if err := write(&session); err != nil {

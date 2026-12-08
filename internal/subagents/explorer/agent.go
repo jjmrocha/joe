@@ -25,7 +25,9 @@ const (
 var codingTools = packs.CodingTools
 
 type Request struct {
-	LLM        llm.Config
+	LLM        *llm.LLM
+	Model      string
+	Effort     llm.Effort
 	RepoPath   string
 	KBPath     string
 	Classifier *decision.Decision
@@ -40,6 +42,8 @@ func Register(ctx context.Context, manager *subagent.Manager, r Request) (func()
 	return child.Register(ctx, manager, r.LLM, r.Classifier, child.Spec{
 		Name:        name,
 		Description: description,
+		Model:       r.Model,
+		Effort:      r.Effort,
 		Skills:      skillNames,
 		Guard:       guard.Paths{Repo: r.RepoPath, KB: r.KBPath},
 		OpenPacks: func(ctx context.Context, toolBox *tools.ToolBox, toolPacks *toolpacks.Set) error {

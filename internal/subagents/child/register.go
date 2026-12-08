@@ -19,18 +19,16 @@ import (
 type Spec struct {
 	Name        string
 	Description string
+	Model       string
+	Effort      llm.Effort
 	Skills      []string
 	Guard       guard.Paths
 	OpenPacks   func(ctx context.Context, toolBox *tools.ToolBox, toolPacks *toolpacks.Set) error
 	Prompt      func(toolInstructions []mcp.Instruction) string
 }
 
-func Register(ctx context.Context, manager *subagent.Manager, llmConfig llm.Config, classifier *decision.Decision, spec Spec) (closeFn func(), err error) {
+func Register(ctx context.Context, manager *subagent.Manager, llmClient *llm.LLM, classifier *decision.Decision, spec Spec) (closeFn func(), err error) {
 	// Initialize the model
-	llmClient, err := llm.New(ctx, llmConfig)
-	if err != nil {
-		return nil, fmt.Errorf("model: %w", err)
-	}
 
 	// Initialize the skills collection
 	skillCollection, err := loadSkills(spec.Skills)
@@ -59,7 +57,7 @@ func Register(ctx context.Context, manager *subagent.Manager, llmConfig llm.Conf
 	}
 
 	// Initialize the agent
-	childAgent, err := agent.New(agent.Config{}, llmClient)
+	childAgent, err := agent.New(ctx, agent.Config{Model: spec.Model, Effort: spec.Effort}, llmClient)
 	if err != nil {
 		return nil, fmt.Errorf("agent: %w", err)
 	}

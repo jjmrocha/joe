@@ -3,9 +3,6 @@ package session
 import (
 	"context"
 	"encoding/json"
-	"io"
-	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -23,7 +20,6 @@ import (
 const (
 	findSymbol = "find_symbol"
 	toolCallID = "toolu_01"
-	modelInfo  = `{"model_info":{"general.architecture":"test","test.context_length":8192}}`
 )
 
 var _ Source = (*agent.Agent)(nil)
@@ -33,6 +29,16 @@ var exportedAt = time.Date(2026, time.October, 7, 14, 30, 15, 500_000_000, time.
 type fakeSource struct {
 	id       string
 	messages []llm.Message
+	info     llm.ModelInfo
+	effort   llm.Effort
+}
+
+func (f fakeSource) ModelInfo() *llm.ModelInfo {
+	return &f.info
+}
+
+func (f fakeSource) Effort() llm.Effort {
+	return f.effort
 }
 
 func (f fakeSource) SessionID() string {
@@ -119,21 +125,6 @@ func exportedConversation() []message {
 	}
 }
 
-func newModel(t *testing.T) *llm.LLM {
-	t.Helper()
-
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = io.WriteString(w, modelInfo)
-	}))
-	t.Cleanup(server.Close)
-
-	model, err := llm.New(t.Context(), llm.Config{Provider: llm.ProviderOllama, Model: "qwen3", BaseURL: server.URL, Effort: llm.EffortMedium})
-	require.NoError(t, err)
-
-	return model
-}
-
 func session(msgs []llm.Message) fakeSource {
 	return fakeSource{id: token.New(), messages: msgs}
 }
@@ -173,7 +164,7 @@ func readSession(t *testing.T, dir, id string) (file, string) {
 func TestExportCommand(t *testing.T) {
 	t.Run("is named export", func(t *testing.T) {
 		// given
-		cmd := ExportCommand(fakeSource{}, nil, "/work/repo")
+		cmd := ExportCommand(fakeSource{}, "/work/repo")
 		// when
 		result := []string{cmd.Name(), cmd.Help()}
 		// then
@@ -196,7 +187,9 @@ func TestExportCommand(t *testing.T) {
 		// given
 		dir := sessionsDir(t)
 		src := session(conversation())
-		cmd := exportCmd{src: src, model: newModel(t), repoPath: debugRepo, now: func() time.Time { return exportedAt }}
+		src.info = llm.ModelInfo{Provider: llm.ProviderOllama, Name: "qwen3"}
+		src.effort = llm.EffortMedium
+		cmd := exportCmd{src: src, repoPath: debugRepo, now: func() time.Time { return exportedAt }}
 		cmd.Run(&fakeContext{}, "")
 		// when
 		result, _ := readSession(t, dir, src.id)
@@ -342,7 +335,7 @@ func TestExportCommand(t *testing.T) {
 		dir := sessionsDir(t)
 		ctx := &fakeContext{}
 		// when
-		ExportCommand(fakeSource{}, nil, "/work/repo").Run(ctx, "")
+		ExportCommand(fakeSource{}, "/work/repo").Run(ctx, "")
 		// then
 		assert.Equal(t, []printed{{kind: infoStream, text: "No session to export."}}, ctx.lines)
 		assert.NoDirExists(t, dir)
@@ -355,7 +348,7 @@ func TestExportCommand(t *testing.T) {
 		require.NoError(t, os.WriteFile(dir, nil, 0o600))
 		ctx := &fakeContext{}
 		// when
-		ExportCommand(session(conversation()), nil, "/work/repo").Run(ctx, "")
+		ExportCommand(session(conversation()), "/work/repo").Run(ctx, "")
 		// then
 		require.Len(t, ctx.lines, 1)
 		assert.Equal(t, errorStream, ctx.lines[0].kind)

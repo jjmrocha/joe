@@ -8,6 +8,7 @@ import (
 
 	"github.com/jjmrocha/ai-chat/chat"
 	"github.com/jjmrocha/ai-toolkit/decision"
+	"github.com/jjmrocha/ai-toolkit/llm"
 	"github.com/jjmrocha/ai-toolkit/packs"
 	"github.com/jjmrocha/ai-toolkit/subagent"
 	"github.com/jjmrocha/ai-toolkit/tools"
@@ -44,6 +45,7 @@ type Progress interface {
 
 type Request struct {
 	Config           *config.Config
+	LLM              *llm.LLM
 	RepoPath         string
 	UserInstructions []instructions.Block
 	Classifier       *decision.Decision
@@ -93,7 +95,9 @@ func members(r Request) []member {
 			enabled: cfg.Subagents.Explorer.Enabled,
 			register: func(ctx context.Context, manager *subagent.Manager) (func(), error) {
 				return registerExplorer(ctx, manager, explorer.Request{
-					LLM:        cfg.SubagentLLMConfig(cfg.Subagents.Explorer),
+					LLM:        r.LLM,
+					Model:      cfg.Subagents.Explorer.Model,
+					Effort:     cfg.Subagents.Explorer.Effort,
 					RepoPath:   r.RepoPath,
 					KBPath:     cfg.KBPath,
 					Classifier: r.Classifier,
@@ -105,7 +109,9 @@ func members(r Request) []member {
 			enabled: cfg.Subagents.Reviewer.Enabled,
 			register: func(ctx context.Context, manager *subagent.Manager) (func(), error) {
 				return registerReviewer(ctx, manager, reviewer.Request{
-					LLM:              cfg.SubagentLLMConfig(cfg.Subagents.Reviewer),
+					LLM:              r.LLM,
+					Model:            cfg.Subagents.Reviewer.Model,
+					Effort:           cfg.Subagents.Reviewer.Effort,
 					RepoPath:         r.RepoPath,
 					UserInstructions: r.UserInstructions,
 					Classifier:       r.Classifier,
@@ -117,7 +123,9 @@ func members(r Request) []member {
 			enabled: cfg.Subagents.Researcher.Enabled,
 			register: func(ctx context.Context, manager *subagent.Manager) (func(), error) {
 				return registerResearcher(ctx, manager, researcher.Request{
-					LLM:        cfg.SubagentLLMConfig(cfg.Subagents.Researcher),
+					LLM:        r.LLM,
+					Model:      cfg.Subagents.Researcher.Model,
+					Effort:     cfg.Subagents.Researcher.Effort,
 					RepoPath:   r.RepoPath,
 					Classifier: r.Classifier,
 				})

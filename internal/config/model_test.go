@@ -57,7 +57,7 @@ func mustLoad(t *testing.T, content string) *Config {
 }
 
 func TestLLMConfig(t *testing.T) {
-	t.Run("carries every value the model needs", func(t *testing.T) {
+	t.Run("carries the provider settings and no model", func(t *testing.T) {
 		// given
 		t.Setenv(testKeyEnv, "sk-test")
 
@@ -66,15 +66,11 @@ func TestLLMConfig(t *testing.T) {
 
 		config, err := Load("local")
 		require.NoError(t, err)
+		expected := llm.Config{Provider: llm.ProviderOpenRouter, APIKey: "sk-test"}
 		// when
 		result := config.LLMConfig()
 		// then
-		assert.Equal(t, llm.ProviderOpenRouter, result.Provider)
-		assert.Equal(t, testModel, result.Model)
-		assert.Equal(t, []string{testModel, "deepseek/deepseek-v4-pro"}, result.Models)
-		assert.Equal(t, llm.EffortMedium, result.Effort)
-		assert.Equal(t, "sk-test", result.APIKey)
-		assert.Empty(t, result.BaseURL)
+		assert.Equal(t, expected, result)
 	})
 }
 
@@ -94,24 +90,6 @@ func TestClassifierConfig(t *testing.T) {
 		assert.Equal(t, expected, result)
 	})
 
-}
-
-func TestSubagentLLMConfig(t *testing.T) {
-	t.Run("takes the main model settings with the subagent's model and effort", func(t *testing.T) {
-		// given
-		config := mustLoad(t, validProfile())
-		expected := llm.Config{
-			Provider: llm.ProviderOpenRouter,
-			APIKey:   "sk-test",
-			Model:    testExplorerModel,
-			Models:   []string{testModel, "deepseek/deepseek-v4-pro"},
-			Effort:   llm.EffortLow,
-		}
-		// when
-		result := config.SubagentLLMConfig(config.Subagents.Explorer)
-		// then
-		assert.Equal(t, expected, result)
-	})
 }
 
 func TestMCPClients(t *testing.T) {

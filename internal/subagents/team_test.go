@@ -68,7 +68,7 @@ func newModel(t *testing.T, onChat func()) *llm.LLM {
 	}))
 	t.Cleanup(server.Close)
 
-	model, err := llm.New(t.Context(), llm.Config{Provider: llm.ProviderOllama, Model: "test", BaseURL: server.URL})
+	model, err := llm.New(llm.Config{Provider: llm.ProviderOllama, BaseURL: server.URL})
 	require.NoError(t, err)
 
 	return model
@@ -173,7 +173,7 @@ func withResearcher(cfg *config.Config) *config.Config {
 func registerFake(t *testing.T, manager *subagent.Manager, name, description string, onChat func()) {
 	t.Helper()
 
-	child, err := agent.New(agent.Config{}, newModel(t, onChat))
+	child, err := agent.New(t.Context(), agent.Config{Model: "test"}, newModel(t, onChat))
 	require.NoError(t, err)
 
 	fakeConfig := subagent.Config{Name: name, Description: description, Agent: child}
@@ -247,22 +247,23 @@ func TestStart(t *testing.T) {
 		}
 	})
 
-	t.Run("gives the explorer its model, the repository, the knowledge base and the classifier", func(t *testing.T) {
+	t.Run("gives the explorer the shared client, its model, the repository, the knowledge base and the classifier", func(t *testing.T) {
 		// given
 		fake := installFakeExplorer(t, nil)
 		toolBox := tools.NewToolBox()
 		classifier := newClassifier(t)
+		client := newModel(t, func() {})
 		// when
-		team, err := Start(t.Context(), toolBox, Request{Config: newConfig(true, false), RepoPath: testRepoPath, Classifier: classifier, Progress: &fakeProgress{}})
+		team, err := Start(t.Context(), toolBox, Request{Config: newConfig(true, false), LLM: client, RepoPath: testRepoPath, Classifier: classifier, Progress: &fakeProgress{}})
 		// then
 		require.NoError(t, err)
 		t.Cleanup(team.Close)
 
 		require.Len(t, fake.requests, 1)
 		result := fake.requests[0]
-		assert.Equal(t, testExplorerModel, result.LLM.Model)
-		assert.Equal(t, llm.EffortLow, result.LLM.Effort)
-		assert.Equal(t, llm.ProviderOllama, result.LLM.Provider)
+		assert.Same(t, client, result.LLM)
+		assert.Equal(t, testExplorerModel, result.Model)
+		assert.Equal(t, llm.EffortLow, result.Effort)
 		assert.Equal(t, testRepoPath, result.RepoPath)
 		assert.Equal(t, testKBPath, result.KBPath)
 		assert.Same(t, classifier, result.Classifier)
@@ -282,16 +283,18 @@ func TestStart(t *testing.T) {
 		assert.False(t, found)
 	})
 
-	t.Run("gives the reviewer its model, the repository, the user's instructions and the classifier", func(t *testing.T) {
+	t.Run("gives the reviewer the shared client, its model, the repository, the user's instructions and the classifier", func(t *testing.T) {
 		// given
 		installFakeExplorer(t, nil)
 		fake := installFakeReviewer(t, nil)
 		toolBox := tools.NewToolBox()
 		classifier := newClassifier(t)
 		expected := []instructions.Block{{Path: "/src/joe/CLAUDE.md", Content: "Do not write comments."}}
+		client := newModel(t, func() {})
 		// when
 		team, err := Start(t.Context(), toolBox, Request{
 			Config:           newConfig(false, true),
+			LLM:              client,
 			RepoPath:         testRepoPath,
 			UserInstructions: expected,
 			Classifier:       classifier,
@@ -303,8 +306,9 @@ func TestStart(t *testing.T) {
 
 		require.Len(t, fake.requests, 1)
 		result := fake.requests[0]
-		assert.Equal(t, testReviewerModel, result.LLM.Model)
-		assert.Equal(t, llm.EffortMax, result.LLM.Effort)
+		assert.Same(t, client, result.LLM)
+		assert.Equal(t, testReviewerModel, result.Model)
+		assert.Equal(t, llm.EffortMax, result.Effort)
 		assert.Equal(t, testRepoPath, result.RepoPath)
 		assert.Equal(t, expected, result.UserInstructions)
 		assert.Same(t, classifier, result.Classifier)
@@ -326,23 +330,25 @@ func TestStart(t *testing.T) {
 		assert.False(t, found)
 	})
 
-	t.Run("gives the researcher its model, the repository and the classifier", func(t *testing.T) {
+	t.Run("gives the researcher the shared client, its model, the repository and the classifier", func(t *testing.T) {
 		// given
 		installFakeExplorer(t, nil)
 		installFakeReviewer(t, nil)
 		fake := installFakeResearcher(t, nil)
 		toolBox := tools.NewToolBox()
 		classifier := newClassifier(t)
+		client := newModel(t, func() {})
 		// when
-		team, err := Start(t.Context(), toolBox, Request{Config: withResearcher(newConfig(false, false)), RepoPath: testRepoPath, Classifier: classifier, Progress: &fakeProgress{}})
+		team, err := Start(t.Context(), toolBox, Request{Config: withResearcher(newConfig(false, false)), LLM: client, RepoPath: testRepoPath, Classifier: classifier, Progress: &fakeProgress{}})
 		// then
 		require.NoError(t, err)
 		t.Cleanup(team.Close)
 
 		require.Len(t, fake.requests, 1)
 		result := fake.requests[0]
-		assert.Equal(t, testResearcherModel, result.LLM.Model)
-		assert.Equal(t, llm.EffortOff, result.LLM.Effort)
+		assert.Same(t, client, result.LLM)
+		assert.Equal(t, testResearcherModel, result.Model)
+		assert.Equal(t, llm.EffortOff, result.Effort)
 		assert.Equal(t, testRepoPath, result.RepoPath)
 		assert.Same(t, classifier, result.Classifier)
 	})
@@ -406,15 +412,13 @@ func TestStart(t *testing.T) {
 	})
 }
 
-func newMainAgent(t *testing.T) (*agent.Agent, *llm.LLM) {
+func newMainAgent(t *testing.T) *agent.Agent {
 	t.Helper()
 
-	model := newModel(t, func() {})
-
-	mainAgent, err := agent.New(agent.Config{}, model)
+	mainAgent, err := agent.New(t.Context(), agent.Config{Model: "test"}, newModel(t, func() {}))
 	require.NoError(t, err)
 
-	return mainAgent, model
+	return mainAgent
 }
 
 func TestTeamChatOption(t *testing.T) {
@@ -427,8 +431,8 @@ func TestTeamChatOption(t *testing.T) {
 		require.NoError(t, err)
 		t.Cleanup(team.Close)
 
-		mainAgent, model := newMainAgent(t)
-		chatCore := chat.New("JOE", mainAgent, model, team.ChatOption())
+		mainAgent := newMainAgent(t)
+		chatCore := chat.New("JOE", mainAgent, team.ChatOption())
 
 		var seen []string
 
@@ -450,9 +454,9 @@ func TestTeamChatOption(t *testing.T) {
 		team, err := Start(t.Context(), tools.NewToolBox(), Request{Config: newConfig(false, false), RepoPath: testRepoPath, Progress: &fakeProgress{}})
 		require.NoError(t, err)
 
-		mainAgent, model := newMainAgent(t)
+		mainAgent := newMainAgent(t)
 		// when
-		chatCore := chat.New("JOE", mainAgent, model, team.ChatOption())
+		chatCore := chat.New("JOE", mainAgent, team.ChatOption())
 		// then
 		assert.Empty(t, chatCore.Progress().Subagent)
 	})

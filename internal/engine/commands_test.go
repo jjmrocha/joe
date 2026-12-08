@@ -19,7 +19,7 @@ import (
 
 const modelInfo = `{"model_info":{"general.architecture":"test","test.context_length":8192}}`
 
-func newAgent(t *testing.T) (*agent.Agent, *llm.LLM) {
+func newAgent(t *testing.T) *agent.Agent {
 	t.Helper()
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -28,21 +28,19 @@ func newAgent(t *testing.T) (*agent.Agent, *llm.LLM) {
 	}))
 	t.Cleanup(server.Close)
 
-	model, err := llm.New(t.Context(), llm.Config{Provider: llm.ProviderOllama, Model: "test", BaseURL: server.URL})
+	model, err := llm.New(llm.Config{Provider: llm.ProviderOllama, BaseURL: server.URL})
 	require.NoError(t, err)
 
-	ag, err := agent.New(agent.Config{}, model)
+	ag, err := agent.New(t.Context(), agent.Config{Model: "test"}, model)
 	require.NoError(t, err)
 
-	return ag, model
+	return ag
 }
 
 func registered(t *testing.T, options []chat.Option) []command.Command {
 	t.Helper()
 
-	ag, model := newAgent(t)
-
-	return chat.New("", ag, model, options...).Commands()
+	return chat.New("", newAgent(t), options...).Commands()
 }
 
 func registeredSkills(t *testing.T, options []chat.Option) map[string]string {

@@ -2,6 +2,7 @@ package child
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
@@ -22,6 +23,7 @@ import (
 const (
 	testName        = "helper"
 	testDescription = "Helps with one task."
+	testModel       = "test"
 	modelInfo       = `{"model_info":{"general.architecture":"test","test.context_length":8192}}`
 )
 
@@ -38,16 +40,21 @@ func (p *fakePack) Instructions() *mcp.Instruction {
 	return &mcp.Instruction{Name: "fake", Text: "Use the fake tools."}
 }
 
-func llmConfig(t *testing.T) llm.Config {
+func newLLM(t *testing.T, handler http.HandlerFunc) *llm.LLM {
 	t.Helper()
 
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = io.WriteString(w, modelInfo)
-	}))
+	server := httptest.NewServer(handler)
 	t.Cleanup(server.Close)
 
-	return llm.Config{Provider: llm.ProviderOllama, Model: "test", BaseURL: server.URL}
+	client, err := llm.New(llm.Config{Provider: llm.ProviderOllama, BaseURL: server.URL})
+	require.NoError(t, err)
+
+	return client
+}
+
+func knownModel(w http.ResponseWriter, _ *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+	_, _ = io.WriteString(w, modelInfo)
 }
 
 func newClassifier(t *testing.T) *decision.Decision {
@@ -63,6 +70,8 @@ func newSpec(pack *fakePack, prompts *[][]mcp.Instruction) Spec {
 	return Spec{
 		Name:        testName,
 		Description: testDescription,
+		Model:       testModel,
+		Effort:      llm.EffortLow,
 		Guard:       guard.Paths{Repo: "/src/joe"},
 		OpenPacks: func(_ context.Context, _ *tools.ToolBox, toolPacks *toolpacks.Set) error {
 			return toolPacks.Add(pack, nil)
@@ -81,7 +90,7 @@ func TestRegister(t *testing.T) {
 		spec := newSpec(&fakePack{}, &[][]mcp.Instruction{})
 		expected := []subagent.Info{{Name: testName, Description: testDescription}}
 		// when
-		closeFn, err := Register(t.Context(), manager, llmConfig(t), newClassifier(t), spec)
+		closeFn, err := Register(t.Context(), manager, newLLM(t, knownModel), newClassifier(t), spec)
 		// then
 		require.NoError(t, err)
 		t.Cleanup(closeFn)
@@ -95,7 +104,7 @@ func TestRegister(t *testing.T) {
 		spec := newSpec(&fakePack{}, &result)
 		expected := [][]mcp.Instruction{{{Name: "fake", Text: "Use the fake tools."}}}
 		// when
-		closeFn, err := Register(t.Context(), subagent.NewManager(), llmConfig(t), newClassifier(t), spec)
+		closeFn, err := Register(t.Context(), subagent.NewManager(), newLLM(t, knownModel), newClassifier(t), spec)
 		// then
 		require.NoError(t, err)
 		t.Cleanup(closeFn)
@@ -106,7 +115,7 @@ func TestRegister(t *testing.T) {
 		// given
 		pack := &fakePack{}
 
-		closeFn, err := Register(t.Context(), subagent.NewManager(), llmConfig(t), newClassifier(t), newSpec(pack, &[][]mcp.Instruction{}))
+		closeFn, err := Register(t.Context(), subagent.NewManager(), newLLM(t, knownModel), newClassifier(t), newSpec(pack, &[][]mcp.Instruction{}))
 		require.NoError(t, err)
 		// when
 		closeFn()
@@ -120,7 +129,7 @@ func TestRegister(t *testing.T) {
 		spec := newSpec(pack, &[][]mcp.Instruction{})
 		spec.Name = ""
 		// when
-		_, err := Register(t.Context(), subagent.NewManager(), llmConfig(t), newClassifier(t), spec)
+		_, err := Register(t.Context(), subagent.NewManager(), newLLM(t, knownModel), newClassifier(t), spec)
 		// then
 		require.ErrorIs(t, err, subagent.ErrNoName)
 		assert.True(t, pack.closed)
@@ -133,19 +142,42 @@ func TestRegister(t *testing.T) {
 		spec := newSpec(&fakePack{}, &[][]mcp.Instruction{})
 		spec.OpenPacks = func(context.Context, *tools.ToolBox, *toolpacks.Set) error { return failure }
 		// when
-		_, err := Register(t.Context(), manager, llmConfig(t), newClassifier(t), spec)
+		_, err := Register(t.Context(), manager, newLLM(t, knownModel), newClassifier(t), spec)
 		// then
 		require.ErrorIs(t, err, failure)
 		assert.Empty(t, manager.Agents())
 	})
 
-	t.Run("names the model step when the model client cannot be created", func(t *testing.T) {
+	t.Run("looks up the spec's model through the given client", func(t *testing.T) {
 		// given
+		var looked []string
+		client := newLLM(t, func(w http.ResponseWriter, r *http.Request) {
+			var body struct {
+				Model string `json:"model"`
+			}
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			looked = append(looked, body.Model)
+			knownModel(w, r)
+		})
 		spec := newSpec(&fakePack{}, &[][]mcp.Instruction{})
 		// when
-		_, err := Register(t.Context(), subagent.NewManager(), llm.Config{}, newClassifier(t), spec)
+		closeFn, err := Register(t.Context(), subagent.NewManager(), client, newClassifier(t), spec)
 		// then
-		require.Error(t, err)
-		assert.Contains(t, err.Error(), "model: ")
+		require.NoError(t, err)
+		t.Cleanup(closeFn)
+		assert.Equal(t, []string{testModel}, looked)
+	})
+
+	t.Run("names the agent step when the model is unknown", func(t *testing.T) {
+		// given
+		client := newLLM(t, func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(http.StatusNotFound)
+		})
+		spec := newSpec(&fakePack{}, &[][]mcp.Instruction{})
+		// when
+		_, err := Register(t.Context(), subagent.NewManager(), client, newClassifier(t), spec)
+		// then
+		require.ErrorIs(t, err, llm.ErrModelNotFound)
+		assert.Contains(t, err.Error(), "agent: ")
 	})
 }
