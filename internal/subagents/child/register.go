@@ -28,8 +28,6 @@ type Spec struct {
 }
 
 func Register(ctx context.Context, manager *subagent.Manager, llmClient *llm.LLM, classifier *decision.Decision, spec Spec) (closeFn func(), err error) {
-	// Initialize the model
-
 	// Initialize the skills collection
 	skillCollection, err := loadSkills(spec.Skills)
 	if err != nil {
