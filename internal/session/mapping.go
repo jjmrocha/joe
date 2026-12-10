@@ -24,6 +24,8 @@ func toMessage(m llm.Message) message {
 			ToolCalls:  fn.Map(v.ToolCalls, toToolCall),
 			Stats:      toStats(v.Stats),
 			StopReason: v.StopReason,
+			Model:      v.Model,
+			Effort:     string(v.Effort),
 		}
 	case llm.ToolMessage:
 		return message{
@@ -82,6 +84,8 @@ func fromMessage(m message) (llm.Message, error) {
 			ToolCalls:  fromToolCalls(m.ToolCalls),
 			Stats:      fromStats(m.Stats),
 			StopReason: m.StopReason,
+			Model:      m.Model,
+			Effort:     llm.Effort(m.Effort),
 		}, nil
 	case llm.ToolRole:
 		return llm.ToolMessage{

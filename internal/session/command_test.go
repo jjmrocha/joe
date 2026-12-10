@@ -20,6 +20,7 @@ import (
 const (
 	findSymbol = "find_symbol"
 	toolCallID = "toolu_01"
+	testModel  = "qwen3"
 )
 
 var _ Source = (*agent.Agent)(nil)
@@ -104,7 +105,7 @@ func conversation() []llm.Message {
 			StopReason: "tool_use",
 		},
 		llm.ToolMessage{ToolCallID: toolCallID, ToolName: findSymbol, Content: `[{"name_path":"Run"}]`},
-		llm.AssistantMessage{Content: "Found it.", StopReason: "end_turn"},
+		llm.AssistantMessage{Content: "Found it.", StopReason: "end_turn", Model: testModel, Effort: llm.EffortMedium},
 	}
 }
 
@@ -121,7 +122,7 @@ func exportedConversation() []message {
 			StopReason: "tool_use",
 		},
 		{Role: "tool", ToolCallID: toolCallID, ToolName: findSymbol, Content: `[{"name_path":"Run"}]`},
-		{Role: "assistant", Content: "Found it.", StopReason: "end_turn"},
+		{Role: "assistant", Content: "Found it.", StopReason: "end_turn", Model: testModel, Effort: "medium"},
 	}
 }
 
@@ -187,7 +188,7 @@ func TestExportCommand(t *testing.T) {
 		// given
 		dir := sessionsDir(t)
 		src := session(conversation())
-		src.info = llm.ModelInfo{Provider: llm.ProviderOllama, Name: "qwen3"}
+		src.info = llm.ModelInfo{Provider: llm.ProviderOllama, Name: testModel}
 		src.effort = llm.EffortMedium
 		cmd := exportCmd{src: src, repoPath: debugRepo, now: func() time.Time { return exportedAt }}
 		cmd.Run(&fakeContext{}, "")
@@ -199,7 +200,7 @@ func TestExportCommand(t *testing.T) {
 			Exported: time.Date(2026, time.October, 7, 13, 30, 15, 0, time.UTC),
 			Repo:     "/work/repo",
 			Provider: "ollama",
-			Model:    "qwen3",
+			Model:    testModel,
 			Effort:   "medium",
 			Messages: exportedConversation(),
 		}
@@ -248,7 +249,7 @@ func TestExportCommand(t *testing.T) {
 	t.Run("omits the model when it is unknown", func(t *testing.T) {
 		// given
 		dir := sessionsDir(t)
-		src := session(conversation())
+		src := session([]llm.Message{llm.UserMessage{Content: "hi"}, llm.AssistantMessage{Content: "hello"}})
 		runExport(t, src)
 		// when
 		_, result := readSession(t, dir, src.id)

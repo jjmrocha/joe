@@ -95,6 +95,19 @@ func TestLoad(t *testing.T) {
 		assert.Contains(t, err.Error(), "/work/repo")
 	})
 
+	t.Run("loads a reply saved without a model or effort", func(t *testing.T) {
+		// given
+		dir := sessionsDir(t)
+		id := token.New()
+		writeSession(t, dir, id, `{"session":"`+id+`","repo":"/work/repo","messages":[{"role":"assistant","content":"hi"}]}`)
+		expected := []llm.Message{llm.AssistantMessage{Content: "hi"}}
+		// when
+		result, err := Load(id, "/work/repo")
+		// then
+		require.NoError(t, err)
+		assert.Equal(t, expected, result)
+	})
+
 	t.Run("rejects an unknown role", func(t *testing.T) {
 		// given
 		dir := sessionsDir(t)

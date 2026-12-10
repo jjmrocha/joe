@@ -30,6 +30,8 @@ type message struct {
 	ToolName   string     `json:"tool_name,omitempty"`
 	Stats      *stats     `json:"stats,omitempty"`
 	StopReason string     `json:"stop_reason,omitempty"`
+	Model      string     `json:"model,omitempty"`
+	Effort     string     `json:"effort,omitempty"`
 }
 
 type toolCall struct {
