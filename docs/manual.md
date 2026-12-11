@@ -94,6 +94,8 @@ Run joe from the repository you want it to work on. It works at the git root, wi
 
 The status line under the input shows your three models and how much of the biggest model's context window the conversation uses, for example `complex: z-ai/glm-5.3 · standard: z-ai/glm-5.3-flash · simple: z-ai/glm-5.3-flash · ctx: 12%`.
 
+The line under each reply starts with the model and the effort that produced the reply, for example `z-ai/glm-5.3-flash · medium · 2 tool calls · 1s llm · ↑1.20K ↓412 tokens`.
+
 ```
 Usage: joe [profile] [-resume <id>] [-debug]
 ```

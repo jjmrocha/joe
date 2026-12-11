@@ -129,7 +129,7 @@ func Run(ctx context.Context, cfg *config.Config, sessionID string, debug bool) 
 		skills:     ws.skills,
 		agent:      codingAgent,
 	})
-	chatAgent := chat.New("JOE", codingAgent, append(commands, team.ChatOption(), chat.WithStatusFormatter(statusFormatter(models, levelInfo)))...)
+	chatAgent := chat.New("JOE", codingAgent, append(commands, team.ChatOption(), chat.WithStatusFormatter(statusFormatter(models, levelInfo)), chat.WithTelemetryFormatter(telemetryFormatter))...)
 
 	// Build prompt
 	sysPrompt := buildPrompt(cfg, ws, append(mcpManager.Instructions(), toolPacks.Instructions()...))
