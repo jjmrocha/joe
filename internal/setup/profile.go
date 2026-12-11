@@ -29,7 +29,7 @@ var (
 type answers struct {
 	instructions        instructions.Kind
 	provider            llm.Provider
-	model               string
+	models              config.Models
 	apiKeyEnv           string
 	kbPath              string
 	classifierProvider  decision.Provider
@@ -75,7 +75,17 @@ func askProfile(in *bufio.Reader, out io.Writer) (answers, error) {
 		return given, err
 	}
 
-	given.model, err = askMatching(in, out, "Model", modelPattern)
+	given.models.Simple, err = askMatching(in, out, "Simple model", modelPattern)
+	if err != nil {
+		return given, err
+	}
+
+	given.models.Standard, err = askMatching(in, out, "Standard model", modelPattern)
+	if err != nil {
+		return given, err
+	}
+
+	given.models.Complex, err = askMatching(in, out, "Complex model", modelPattern)
 	if err != nil {
 		return given, err
 	}
@@ -150,9 +160,7 @@ func renderProfile(given answers) ([]byte, error) {
 		LLM: config.LLM{
 			Provider:  given.provider,
 			APIKeyEnv: given.apiKeyEnv,
-			Model:     given.model,
-			Models:    []string{given.model},
-			Effort:    llm.EffortMedium,
+			Models:    given.models,
 		},
 		Skills: []string{},
 		MCPs:   map[string]config.MCP{},
@@ -164,17 +172,17 @@ func renderProfile(given answers) ([]byte, error) {
 		},
 		Subagents: config.Subagents{
 			Explorer: config.Subagent{
-				Model:   given.model,
+				Model:   given.models.Standard,
 				Effort:  llm.EffortMedium,
 				Enabled: true,
 			},
 			Reviewer: config.Subagent{
-				Model:   given.model,
+				Model:   given.models.Standard,
 				Effort:  llm.EffortMedium,
 				Enabled: true,
 			},
 			Researcher: config.Subagent{
-				Model:   given.model,
+				Model:   given.models.Standard,
 				Effort:  llm.EffortMedium,
 				Enabled: given.researchTools,
 			},

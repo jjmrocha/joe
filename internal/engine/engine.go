@@ -32,6 +32,13 @@ func Run(ctx context.Context, cfg *config.Config, sessionID string, debug bool) 
 		return fmt.Errorf("model: %w", err)
 	}
 
+	models := cfg.LLM.Models
+
+	levelInfo, err := llmClient.ModelInfo(ctx, []string{models.Simple, models.Standard, models.Complex})
+	if err != nil {
+		return fmt.Errorf("model: %w", err)
+	}
+
 	classifier, err := decision.New(cfg.ClassifierConfig())
 	if err != nil {
 		return fmt.Errorf("classifier: %w", err)
@@ -95,8 +102,8 @@ func Run(ctx context.Context, cfg *config.Config, sessionID string, debug bool) 
 
 	// Initialize the agent
 	codingAgent, err := agent.New(ctx, agent.Config{
-		Model:       cfg.LLM.Model,
-		Effort:      cfg.LLM.Effort,
+		Model:       models.Standard,
+		Effort:      llm.EffortMedium,
 		Interceptor: routing.Interceptor(classifier, ws.skills, cfg.Skills, cfg.KBPath),
 	}, llmClient)
 	if err != nil {
@@ -121,9 +128,8 @@ func Run(ctx context.Context, cfg *config.Config, sessionID string, debug bool) 
 		mcpManager: mcpManager,
 		skills:     ws.skills,
 		agent:      codingAgent,
-		models:     cfg.LLM.Models,
 	})
-	chatAgent := chat.New("JOE", codingAgent, append(commands, team.ChatOption())...)
+	chatAgent := chat.New("JOE", codingAgent, append(commands, team.ChatOption(), chat.WithStatusFormatter(statusFormatter(models, levelInfo)))...)
 
 	// Build prompt
 	sysPrompt := buildPrompt(cfg, ws, append(mcpManager.Instructions(), toolPacks.Instructions()...))

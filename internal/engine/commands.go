@@ -32,7 +32,6 @@ type commandsRequest struct {
 	mcpManager *mcp.Manager
 	skills     *toolkitskills.Collection
 	agent      *agent.Agent
-	models     []string
 }
 
 func buildCommands(r *commandsRequest) []chat.Option {
@@ -47,7 +46,6 @@ func buildCommands(r *commandsRequest) []chat.Option {
 	return append(options,
 		chat.WithMCP(r.mcpManager),
 		chat.WithClearCommand(),
-		chat.WithModelCommand(r.models),
 		chat.WithEffortCommand(),
 		chat.WithCompactCommand(),
 		chat.WithSkills(r.skills),

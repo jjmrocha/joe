@@ -30,9 +30,13 @@ type LLM struct {
 	Provider  llm.Provider `json:"provider"`
 	BaseURL   string       `json:"base-url,omitempty"`
 	APIKeyEnv string       `json:"api-key-env,omitempty"`
-	Model     string       `json:"model"`
-	Models    []string     `json:"models"`
-	Effort    llm.Effort   `json:"effort"`
+	Models    Models       `json:"models"`
+}
+
+type Models struct {
+	Simple   string `json:"simple"`
+	Standard string `json:"standard"`
+	Complex  string `json:"complex"`
 }
 
 type Classifier struct {

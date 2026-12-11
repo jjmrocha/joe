@@ -14,7 +14,7 @@ import (
 func profileWith(overrides ...string) string {
 	fields := map[string]string{
 		"instructions": `"claude"`,
-		"llm":          `{"provider": "openrouter", "api-key-env": "` + testKeyEnv + `", "model": "` + testModel + `", "effort": "medium"}`,
+		"llm":          `{"provider": "openrouter", "api-key-env": "` + testKeyEnv + `", "models": ` + testModels + `}`,
 		"skills":       `[]`,
 		"mcps":         `{}`,
 		"mcps-on":      `[]`,

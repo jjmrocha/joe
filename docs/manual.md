@@ -38,7 +38,9 @@ With no `default.json`, the first run asks:
 
 ```
 Provider [anthropic, ollama, openrouter]: openrouter
-Model: z-ai/glm-5.3-flash
+Simple model: z-ai/glm-5.3-flash
+Standard model: z-ai/glm-5.3-flash
+Complex model: z-ai/glm-5.3
 Name of the API key variable: OPEN_ROUTER_KEY
 Instructions [agents, claude]: claude
 
@@ -52,12 +54,12 @@ Name of the classifier API key variable: OPEN_ROUTER_KEY
 
 | Question | Decides |
 |---|---|
-| Provider, Model, API key variable | The model joe talks to. The key question is skipped on Ollama |
+| Provider, Simple, Standard and Complex model, API key variable | The three models joe talks to, from the cheapest to the most capable. Two may be the same model. The key question is skipped on Ollama |
 | Instructions | Which instruction files joe reads ([Your own instructions](#your-own-instructions)). Pick `claude` if you keep a `~/.claude/CLAUDE.md` |
 | Knowledge base | Whether joe gets the `kbase_*` tools. The folder must exist; joe asks until it does. `~` is expanded and the full path stored |
 | Classifier provider, model name, API key variable | The model behind the guard and the `decision_*` tools. It is required. It runs on OpenRouter (JEV or an equivalent model) or on a local Ollama server. The key question is skipped on Ollama |
 
-The folder question appears only after `yes`. Setup writes `effort: medium`, registers two MCP servers (both off) and clones the skills:
+The folder question appears only after `yes`. Setup puts the subagents on the standard model with `effort: medium`, registers two MCP servers (both off) and clones the skills:
 
 ```
 ~/.config/joe/
@@ -90,6 +92,8 @@ Older profiles list both servers under `mcps`. Remove them there, or the main ag
 
 Run joe from the repository you want it to work on. It works at the git root, with Serena's project already active. Outside a repository, or without `git`, it uses the current directory.
 
+The status line under the input shows your three models and how much of the biggest model's context window the conversation uses, for example `complex: z-ai/glm-5.3 · standard: z-ai/glm-5.3-flash · simple: z-ai/glm-5.3-flash · ctx: 12%`.
+
 ```
 Usage: joe [profile] [-resume <id>] [-debug]
 ```
@@ -97,7 +101,6 @@ Usage: joe [profile] [-resume <id>] [-debug]
 | Command | Does |
 |---|---|
 | `/help` | List commands |
-| `/model [name]` | Show the model, or switch to one from `llm.models` |
 | `/effort [level]` | Show or change reasoning effort |
 | `/clear` | Reset the conversation and start a new session |
 | `/compact` | Compact the context now |
@@ -131,7 +134,7 @@ joe -resume <id>          # same as: joe default -resume <id>
 joe work -resume <id>
 ```
 
-The model gets the whole conversation back; the screen starts empty, and `/export` keeps writing to the same file. joe resumes only in the repository the session was exported from. The profile, not the file, decides model and effort.
+The model gets the whole conversation back; the screen starts empty, and `/export` keeps writing to the same file. joe resumes only in the repository the session was exported from. The profile, not the file, decides the models.
 
 ### Debug subagents
 
@@ -329,9 +332,11 @@ Each profile is complete: joe runs exactly what the file says, with no merging a
   "llm": {
     "provider": "openrouter",
     "api-key-env": "OPEN_ROUTER_KEY",
-    "model": "z-ai/glm-5.3-flash",
-    "models": ["z-ai/glm-5.3-flash", "z-ai/glm-5.3"],
-    "effort": "max"
+    "models": {
+      "simple": "z-ai/glm-5.3-flash",
+      "standard": "z-ai/glm-5.3-flash",
+      "complex": "z-ai/glm-5.3"
+    }
   },
   "skills": [],
   "mcps": {},
@@ -356,9 +361,7 @@ Each profile is complete: joe runs exactly what the file says, with no merging a
 | `llm.provider` | `openrouter`, `ollama` or `anthropic` |
 | `llm.base-url` | Overrides the provider's endpoint |
 | `llm.api-key-env` | **Name** of the variable holding the key. Required except on Ollama |
-| `llm.model` | Model joe starts with |
-| `llm.models` | Models `/model` switches between |
-| `llm.effort` | `off`, `low`, `medium` or `max`. Setup writes `medium` |
+| `llm.models` | Three models: `simple`, `standard` and `complex`. All three are required, and two may be the same. joe runs on `standard` with medium effort, and checks at launch that the provider offers all three |
 | `skills` | Your extra skills by name, from `~/.config/joe/skills` |
 | `mcps` | MCP servers: `command` (required), `args`, `env` (variables inherited from joe), `timeout` in seconds (`0` or absent: 60) |
 | `mcps-on` | Servers started at launch; start others with `/mcp on <name>` |
@@ -378,7 +381,7 @@ A subagent is a helper agent the main agent hands one task to, through the `suba
 - **reviewer** audits a scope through one lens (architecture, quality, performance, security or style) with the matching skill, and returns candidate findings. It also judges the code against your instruction files: code that breaks one of their rules is a finding, and code that follows one is not. It starts its own Serena and does not read the knowledge base.
 - **researcher** answers questions about the world outside the repository with donsetch and context7, citing URLs. It cannot reach the repository or the knowledge base.
 
-joe validates the whole profile before the session opens and lists every fault at once: unknown provider, effort, instructions or `mcps-on` server; a skill that isn't a bare name; a relative `kb-path`; an empty model; an unset API-key variable. Unknown keys are rejected.
+joe validates the whole profile before the session opens and lists every fault at once: unknown provider, subagent effort, instructions or `mcps-on` server; a skill that isn't a bare name; a relative `kb-path`; an empty model; an unset API-key variable. Unknown keys are rejected.
 
 ---
 
@@ -395,8 +398,9 @@ joe validates the whole profile before the session opens and lists every fault a
 | `api key variable is not set` | `api-key-env` names an empty variable | `export` it, or point `api-key-env` at the one you use |
 | `provider is not openrouter, ollama or anthropic` | Unknown `llm.provider` | Use one of the three |
 | `classifier provider is not openrouter or ollama` | Any other `classifier.provider` | Use one of the two |
-| `effort is not off, low, medium or max` | Unknown `llm.effort` | Use one of the four |
-| `model is not set` | Empty `llm.model` or `classifier.model` | Set it |
+| `effort is not off, low, medium or max` | Unknown `subagents.<name>.effort` | Use one of the four |
+| `model is not set` | Empty `llm.models.<level>`, `classifier.model` or enabled `subagents.<name>.model` | Set it |
+| `json: unknown field "model"` | A profile from before the three models: `llm.model`, `llm.effort` and a `models` list | Replace them with the `models` object above |
 | `mcps-on names a server that is not registered` | `mcps-on` lists a name missing from `mcps` | Add the server to `mcps` or remove the name |
 | `mcp: <name>: MCP command is required` | An `mcps` entry has no `command` | Add the command, or remove the entry |
 | `instructions is not claude or agents` | Unknown `instructions` | Use `claude` or `agents` |

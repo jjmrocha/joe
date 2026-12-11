@@ -15,6 +15,10 @@ const (
 	testKeyEnv = "JOE_TEST_KEY"
 	testModel  = "z-ai/glm-5.3-flash"
 
+	testSimpleModel  = "qwen/qwen3.7-flash"
+	testComplexModel = "z-ai/glm-5.3"
+	testModels       = `{"simple": "` + testSimpleModel + `", "standard": "` + testModel + `", "complex": "` + testComplexModel + `"}`
+
 	testClassifierModel = "typesafe/jev-1.13"
 	testExplorerModel   = "deepseek/deepseek-v4-flash"
 	testReviewerModel   = "qwen/qwen3.7-plus"
@@ -27,9 +31,7 @@ func validProfile() string {
   "llm": {
     "provider": "openrouter",
     "api-key-env": "` + testKeyEnv + `",
-    "model": "` + testModel + `",
-    "models": ["` + testModel + `", "deepseek/deepseek-v4-pro"],
-    "effort": "medium"
+    "models": ` + testModels + `
   },
   "skills": ["removing-ai-tells"],
   "mcps": {
@@ -78,7 +80,7 @@ func TestLoad(t *testing.T) {
 		result, err := Load("local")
 		// then
 		require.NoError(t, err)
-		assert.Equal(t, testModel, result.LLM.Model)
+		assert.Equal(t, Models{Simple: testSimpleModel, Standard: testModel, Complex: testComplexModel}, result.LLM.Models)
 		assert.Equal(t, "sk-test", result.LLMConfig().APIKey)
 		assert.Equal(t, []string{"removing-ai-tells"}, result.Skills)
 		assert.Equal(t, []string{"context7"}, result.MCPsOn)
@@ -154,27 +156,22 @@ func TestLoad(t *testing.T) {
 			},
 			{
 				name:     "provider",
-				content:  profileWith(`"llm": {"provider": "openai", "api-key-env": "` + testKeyEnv + `", "model": "m", "effort": "medium"}`),
+				content:  profileWith(`"llm": {"provider": "openai", "api-key-env": "` + testKeyEnv + `", "models": ` + testModels + `}`),
 				expected: ErrInvalidProvider,
 			},
 			{
-				name:     "effort",
-				content:  profileWith(`"llm": {"provider": "openrouter", "api-key-env": "` + testKeyEnv + `", "model": "m", "effort": "extreme"}`),
-				expected: ErrInvalidEffort,
-			},
-			{
 				name:     "model",
-				content:  profileWith(`"llm": {"provider": "openrouter", "api-key-env": "` + testKeyEnv + `", "model": "", "effort": "medium"}`),
+				content:  profileWith(`"llm": {"provider": "openrouter", "api-key-env": "` + testKeyEnv + `", "models": {"simple": "s", "standard": "", "complex": "c"}}`),
 				expected: ErrMissingModel,
 			},
 			{
 				name:     "unset api key variable",
-				content:  profileWith(`"llm": {"provider": "openrouter", "api-key-env": "JOE_TEST_UNSET", "model": "m", "effort": "medium"}`),
+				content:  profileWith(`"llm": {"provider": "openrouter", "api-key-env": "JOE_TEST_UNSET", "models": ` + testModels + `}`),
 				expected: ErrMissingAPIKey,
 			},
 			{
 				name:     "no api key variable",
-				content:  profileWith(`"llm": {"provider": "anthropic", "model": "m", "effort": "medium"}`),
+				content:  profileWith(`"llm": {"provider": "anthropic", "models": ` + testModels + `}`),
 				expected: ErrMissingAPIKey,
 			},
 			{
@@ -272,21 +269,47 @@ func TestLoad(t *testing.T) {
 	t.Run("reports every fault in one pass", func(t *testing.T) {
 		// given
 		dir := configDir(t)
-		content := profileWith(`"instructions": "codex"`, `"llm": {"provider": "openai", "model": "", "effort": "extreme"}`)
+		content := profileWith(`"instructions": "codex"`, `"llm": {"provider": "openai", "models": {"simple": "", "standard": "", "complex": ""}}`)
 		writeProfile(t, dir, "local", content)
 		// when
 		_, err := Load("local")
 		// then
 		assert.ErrorIs(t, err, instructions.ErrInvalidKind)
 		assert.ErrorIs(t, err, ErrInvalidProvider)
-		assert.ErrorIs(t, err, ErrInvalidEffort)
 		assert.ErrorIs(t, err, ErrMissingModel)
+	})
+
+	t.Run("names each level that has no model", func(t *testing.T) {
+		// given
+		t.Setenv(testKeyEnv, "sk-test")
+
+		dir := configDir(t)
+		writeProfile(t, dir, "local", profileWith(`"llm": {"provider": "openrouter", "api-key-env": "`+testKeyEnv+`", "models": {"simple": "", "standard": "", "complex": ""}}`))
+		// when
+		_, err := Load("local")
+		// then
+		require.ErrorIs(t, err, ErrMissingModel)
+		for _, level := range []string{"simple", "standard", "complex"} {
+			assert.ErrorContains(t, err, "llm.models."+level+": ")
+		}
+	})
+
+	t.Run("rejects a profile with a single model and an effort", func(t *testing.T) {
+		// given
+		t.Setenv(testKeyEnv, "sk-test")
+
+		dir := configDir(t)
+		writeProfile(t, dir, "local", profileWith(`"llm": {"provider": "openrouter", "api-key-env": "`+testKeyEnv+`", "model": "`+testModel+`", "effort": "medium"}`))
+		// when
+		_, err := Load("local")
+		// then
+		assert.ErrorContains(t, err, `unknown field "model"`)
 	})
 
 	t.Run("accepts ollama without an api key", func(t *testing.T) {
 		// given
 		dir := configDir(t)
-		content := profileWith(`"llm": {"provider": "ollama", "base-url": "http://localhost:11434", "model": "qwen3", "effort": "off"}`)
+		content := profileWith(`"llm": {"provider": "ollama", "base-url": "http://localhost:11434", "models": ` + testModels + `}`)
 		writeProfile(t, dir, "local", content)
 		// when
 		result, err := Load("local")
@@ -410,7 +433,7 @@ func TestLoad(t *testing.T) {
 				name: "no subagents section",
 				content: `{
   "instructions": "claude",
-  "llm": {"provider": "openrouter", "api-key-env": "` + testKeyEnv + `", "model": "` + testModel + `", "effort": "medium"},
+  "llm": {"provider": "openrouter", "api-key-env": "` + testKeyEnv + `", "models": ` + testModels + `},
   "skills": [],
   "mcps": {},
   "mcps-on": [],

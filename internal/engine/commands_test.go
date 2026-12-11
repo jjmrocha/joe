@@ -100,11 +100,12 @@ func TestBuildCommands(t *testing.T) {
 	t.Run("registers the session commands", func(t *testing.T) {
 		// given
 		request := &commandsRequest{}
-		expected := []string{"clear", "compact", "effort", "export", "model"}
+		expected := []string{"clear", "compact", "effort", "export"}
 		// when
 		result := buildCommands(request)
 		// then
 		names := fn.Map(registered(t, result), command.Command.Name)
 		assert.Subset(t, names, expected)
+		assert.NotContains(t, names, "model")
 	})
 }

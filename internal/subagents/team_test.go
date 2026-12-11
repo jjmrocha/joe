@@ -42,7 +42,7 @@ const (
 func newConfig(explorerOn, reviewerOn bool) *config.Config {
 	return &config.Config{
 		KBPath: testKBPath,
-		LLM:    config.LLM{Provider: llm.ProviderOllama, Model: "main", Effort: llm.EffortMedium},
+		LLM:    config.LLM{Provider: llm.ProviderOllama, Models: config.Models{Simple: "small", Standard: "main", Complex: "large"}},
 		Subagents: config.Subagents{
 			Explorer:   config.Subagent{Model: testExplorerModel, Effort: llm.EffortLow, Enabled: explorerOn},
 			Reviewer:   config.Subagent{Model: testReviewerModel, Effort: llm.EffortMax, Enabled: reviewerOn},

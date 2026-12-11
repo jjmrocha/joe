@@ -72,13 +72,7 @@ func validateLLM(cfg LLM) []error {
 		problems = append(problems, fmt.Errorf("%w: %s", ErrInvalidProvider, cfg.Provider))
 	}
 
-	if !efforts.Contains(cfg.Effort) {
-		problems = append(problems, fmt.Errorf("%w: %s", ErrInvalidEffort, cfg.Effort))
-	}
-
-	if cfg.Model == "" {
-		problems = append(problems, ErrMissingModel)
-	}
+	problems = append(problems, validateModels(cfg.Models)...)
 
 	if cfg.Provider == llm.ProviderOllama {
 		return problems
@@ -86,6 +80,27 @@ func validateLLM(cfg LLM) []error {
 
 	if apiKeyMissing(cfg.APIKeyEnv) {
 		problems = append(problems, fmt.Errorf("%w: %s", ErrMissingAPIKey, cfg.APIKeyEnv))
+	}
+
+	return problems
+}
+
+func validateModels(models Models) []error {
+	var problems []error
+
+	levels := []struct {
+		name  string
+		model string
+	}{
+		{"simple", models.Simple},
+		{"standard", models.Standard},
+		{"complex", models.Complex},
+	}
+
+	for _, level := range levels {
+		if level.model == "" {
+			problems = append(problems, fmt.Errorf("llm.models.%s: %w", level.name, ErrMissingModel))
+		}
 	}
 
 	return problems
