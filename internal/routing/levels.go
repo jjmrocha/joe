@@ -1,6 +1,8 @@
 package routing
 
 import (
+	"slices"
+
 	"github.com/jjmrocha/ai-toolkit/decision"
 	"github.com/jjmrocha/ai-toolkit/llm"
 	"github.com/jjmrocha/joe/internal/config"
@@ -42,11 +44,11 @@ var effortDescriptions = map[string]string{
 }
 
 type level struct {
-	id                string
-	description       string
-	model             string
-	window            int
-	reasoningRequired bool
+	id          string
+	description string
+	model       string
+	window      int
+	efforts     []llm.Effort
 }
 
 func buildLevels(models config.Models, infos map[string]*llm.ModelInfo) []level {
@@ -59,11 +61,11 @@ func buildLevels(models config.Models, infos map[string]*llm.ModelInfo) []level 
 
 func newLevel(id, description string, info *llm.ModelInfo) level {
 	return level{
-		id:                id,
-		description:       description,
-		model:             info.Name,
-		window:            info.ContextSize,
-		reasoningRequired: info.Capabilities.ReasoningRequired,
+		id:          id,
+		description: description,
+		model:       info.Name,
+		window:      info.ContextSize,
+		efforts:     info.Capabilities.Efforts(),
 	}
 }
 
@@ -80,15 +82,22 @@ func effortQuestion() decision.Choice {
 	return decision.Choice{Instructions: effortInstructions, Options: effortDescriptions}
 }
 
+func DefaultEffort(info *llm.ModelInfo) llm.Effort {
+	return acceptedEffort(llm.EffortMedium, info.Capabilities.Efforts())
+}
+
 func effortOf(selected string, chosen level) llm.Effort {
 	if _, known := effortDescriptions[selected]; !known {
-		return ""
+		selected = string(llm.EffortMedium)
 	}
 
-	effort := llm.Effort(selected)
-	if effort == llm.EffortOff && chosen.reasoningRequired {
-		return llm.EffortLow
+	return acceptedEffort(llm.Effort(selected), chosen.efforts)
+}
+
+func acceptedEffort(wanted llm.Effort, efforts []llm.Effort) llm.Effort {
+	if slices.Contains(efforts, wanted) {
+		return wanted
 	}
 
-	return effort
+	return efforts[0]
 }

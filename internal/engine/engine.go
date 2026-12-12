@@ -104,7 +104,7 @@ func Run(ctx context.Context, cfg *config.Config, sessionID string, debug bool) 
 	// Initialize the agent
 	codingAgent, err := agent.New(ctx, agent.Config{
 		Model:       models.Standard,
-		Effort:      llm.EffortMedium,
+		Effort:      routing.DefaultEffort(levelInfo[models.Standard]),
 		Interceptor: routing.Interceptor(classifier, ws.skills, cfg.Skills, cfg.KBPath, models, levelInfo),
 	}, llmClient)
 	if err != nil {

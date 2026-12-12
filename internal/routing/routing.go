@@ -62,7 +62,7 @@ func decide(ctx context.Context, classifier *decision.Decision, levels []level, 
 
 	state, fits := buildState(history, userInput)
 	if !fits {
-		return agent.Interception{Model: pickLevel("", fitting).model}, nil
+		return interceptionFor(nil, fitting), nil
 	}
 
 	questions[effortID] = effortQuestion()
@@ -72,12 +72,16 @@ func decide(ctx context.Context, classifier *decision.Decision, levels []level, 
 
 	answers := ask(ctx, classifier, state, questions)
 
+	return interceptionFor(answers, fitting), answers
+}
+
+func interceptionFor(answers map[string]decision.Answer, fitting []level) agent.Interception {
 	chosen := pickLevel(selected(answers, levelID), fitting)
 
 	return agent.Interception{
 		Model:  chosen.model,
 		Effort: effortOf(selected(answers, effortID), chosen),
-	}, answers
+	}
 }
 
 func namesOption(userInput string, options map[string]option) bool {

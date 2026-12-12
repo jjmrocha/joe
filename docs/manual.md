@@ -157,9 +157,9 @@ Each file holds `session`, `sequence`, `agent`, `finished` (UTC), `repo`, `error
 In the same request as the skill, joe asks the decision model how hard the work is. The answer sets two things for the message:
 
 - The model: `simple`, `standard` or `complex`, from the profile's `llm.models`.
-- The effort: `off`, `low`, `medium` or `max`. Some models cannot stop reasoning. For them, joe uses `low` instead of `off`.
+- The effort: `off`, `low`, `medium` or `max`. joe uses only an effort that the model accepts: `low` instead of `off` for a model that cannot stop reasoning, and always `off` for a model that cannot reason.
 
-The choice applies to that message only. When the decision model fails or takes longer than five seconds, joe answers the message on `standard` with medium effort.
+The choice applies to that message only. When the decision model fails or takes longer than five seconds, joe answers the message on `standard` with medium effort, or `off` if that model cannot reason.
 
 joe does not offer a model when the conversation already fills more than 60% of its context window. The model with the largest window is always offered. When only one model remains, joe uses it. When `standard` is not offered and the decision model fails, joe uses the model with the largest window.
 

@@ -39,10 +39,12 @@ type windows struct {
 }
 
 func (w windows) infos() map[string]*llm.ModelInfo {
+	capabilities := llm.Capabilities{Reasoning: true}
+
 	return map[string]*llm.ModelInfo{
-		testModels.Simple:   {Name: testModels.Simple, ContextSize: w.simple},
-		testModels.Standard: {Name: testModels.Standard, ContextSize: w.standard},
-		testModels.Complex:  {Name: testModels.Complex, ContextSize: w.complex},
+		testModels.Simple:   {Name: testModels.Simple, ContextSize: w.simple, Capabilities: capabilities},
+		testModels.Standard: {Name: testModels.Standard, ContextSize: w.standard, Capabilities: capabilities},
+		testModels.Complex:  {Name: testModels.Complex, ContextSize: w.complex, Capabilities: capabilities},
 	}
 }
 
@@ -330,7 +332,7 @@ func TestInterceptor(t *testing.T) {
 		// when
 		result := intercept(nil, strings.Repeat("x", config.ClassifierMaxInputBytes))
 		// then
-		assert.Equal(t, agent.Interception{Model: testModels.Standard}, result)
+		assert.Equal(t, agent.Interception{Model: testModels.Standard, Effort: llm.EffortMedium}, result)
 		assert.Empty(t, server.received(t))
 	})
 
@@ -379,7 +381,7 @@ func TestInterceptor(t *testing.T) {
 		// when
 		result := intercept(nil, testRequest)
 		// then
-		assert.Equal(t, agent.Interception{Model: testModels.Standard}, result)
+		assert.Equal(t, agent.Interception{Model: testModels.Standard, Effort: llm.EffortMedium}, result)
 	})
 
 	t.Run("ignores only the answer that is not an option", func(t *testing.T) {
@@ -401,7 +403,7 @@ func TestInterceptor(t *testing.T) {
 			{
 				name:     "effort",
 				question: effortID,
-				expected: agent.Interception{Text: routedRequest, Model: testModels.Standard},
+				expected: agent.Interception{Text: routedRequest, Model: testModels.Standard, Effort: llm.EffortMedium},
 			},
 		}
 
@@ -573,7 +575,7 @@ func TestInterceptor(t *testing.T) {
 				server := newDecisionServer(t, noneOption)
 				server.status = http.StatusBadRequest
 				intercept := newInterceptorWithWindows(t, server, "", testCase.sizes)
-				expected := agent.Interception{Model: testCase.expected}
+				expected := agent.Interception{Model: testCase.expected, Effort: llm.EffortMedium}
 				// when
 				result := intercept(conversationOfSize(90_000), testRequest)
 				// then
@@ -635,33 +637,37 @@ func TestSubagentInterceptor(t *testing.T) {
 		server := newDecisionServer(t, noneOption)
 		server.status = http.StatusBadRequest
 		intercept := newSubagentInterceptor(t, server)
-		expected := agent.Interception{Model: testModels.Standard}
+		expected := agent.Interception{Model: testModels.Standard, Effort: llm.EffortMedium}
 		// when
 		result := intercept(t.Context(), history, task)
 		// then
 		assert.Equal(t, expected, result)
 	})
 
-	t.Run("replaces off with low only for a model that must reason", func(t *testing.T) {
+	t.Run("uses an effort the chosen model accepts", func(t *testing.T) {
+		canReason := llm.Capabilities{Reasoning: true}
+		mustReason := llm.Capabilities{Reasoning: true, ReasoningRequired: true}
 		testCases := []struct {
-			name     string
-			level    string
-			effort   llm.Effort
-			expected llm.Effort
+			name         string
+			capabilities llm.Capabilities
+			picked       string
+			expected     llm.Effort
 		}{
-			{name: "off on a model that must reason", level: standardLevel, effort: llm.EffortOff, expected: llm.EffortLow},
-			{name: "off on another model", level: simpleLevel, effort: llm.EffortOff, expected: llm.EffortOff},
-			{name: "another effort on a model that must reason", level: standardLevel, effort: llm.EffortMax, expected: llm.EffortMax},
+			{name: "off on a model that can reason", capabilities: canReason, picked: "off", expected: llm.EffortOff},
+			{name: "off on a model that must reason", capabilities: mustReason, picked: "off", expected: llm.EffortLow},
+			{name: "max on a model that must reason", capabilities: mustReason, picked: "max", expected: llm.EffortMax},
+			{name: "max on a model that cannot reason", capabilities: llm.Capabilities{}, picked: "max", expected: llm.EffortOff},
+			{name: "no usable answer on a model that can reason", capabilities: canReason, picked: "extreme", expected: llm.EffortMedium},
+			{name: "no usable answer on a model that cannot reason", capabilities: llm.Capabilities{}, picked: "extreme", expected: llm.EffortOff},
 		}
 
 		for _, testCase := range testCases {
 			t.Run(testCase.name, func(t *testing.T) {
 				// given
 				infos := windows{simple: 1_000_000, standard: 1_000_000, complex: 1_000_000}.infos()
-				infos[testModels.Standard].Capabilities.ReasoningRequired = true
+				infos[testModels.Standard].Capabilities = testCase.capabilities
 				server := newDecisionServer(t, noneOption)
-				server.answers[levelID] = testCase.level
-				server.answers[effortID] = string(testCase.effort)
+				server.answers[effortID] = testCase.picked
 				intercept := SubagentInterceptor(newClassifier(t, server), testModels, infos)
 				// when
 				result := intercept(t.Context(), nil, "Find who calls config.Load")
@@ -669,5 +675,19 @@ func TestSubagentInterceptor(t *testing.T) {
 				assert.Equal(t, testCase.expected, result.Effort)
 			})
 		}
+	})
+
+	t.Run("falls back to off when the decision model fails and the model cannot reason", func(t *testing.T) {
+		// given
+		infos := windows{simple: 1_000_000, standard: 1_000_000, complex: 1_000_000}.infos()
+		infos[testModels.Standard].Capabilities = llm.Capabilities{}
+		server := newDecisionServer(t, noneOption)
+		server.status = http.StatusBadRequest
+		intercept := SubagentInterceptor(newClassifier(t, server), testModels, infos)
+		expected := agent.Interception{Model: testModels.Standard, Effort: llm.EffortOff}
+		// when
+		result := intercept(t.Context(), nil, "Find who calls config.Load")
+		// then
+		assert.Equal(t, expected, result)
 	})
 }
