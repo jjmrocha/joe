@@ -2,10 +2,12 @@ package routing
 
 import (
 	"encoding/json"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -23,11 +25,26 @@ const (
 	testKBPath           = "/srv/wiki"
 	testUserSkill        = "removing-ai-tells"
 	testUserSkillPurpose = "Use when text reads as machine-generated"
+	testPrompt           = "sys"
 	testRequest          = "add a --verbose flag"
 	routedRequest        = "/brainstorm add a --verbose flag"
 )
 
 var testModels = config.Models{Simple: "glm-flash", Standard: "glm-air", Complex: "glm-max"}
+
+type windows struct {
+	simple   int
+	standard int
+	complex  int
+}
+
+func (w windows) infos() map[string]*llm.ModelInfo {
+	return map[string]*llm.ModelInfo{
+		testModels.Simple:   {Name: testModels.Simple, ContextSize: w.simple},
+		testModels.Standard: {Name: testModels.Standard, ContextSize: w.standard},
+		testModels.Complex:  {Name: testModels.Complex, ContextSize: w.complex},
+	}
+}
 
 type decisionRequest struct {
 	State     string `json:"state"`
@@ -132,7 +149,13 @@ func newSkillCollection(t *testing.T) *skills.Collection {
 func newInterceptor(t *testing.T, server *decisionServer, kbPath string) func(history []llm.Message, userInput string) agent.Interception {
 	t.Helper()
 
-	intercept := Interceptor(newClassifier(t, server), newSkillCollection(t), []string{testUserSkill}, kbPath, testModels)
+	return newInterceptorWithWindows(t, server, kbPath, windows{simple: 1_000_000, standard: 1_000_000, complex: 1_000_000})
+}
+
+func newInterceptorWithWindows(t *testing.T, server *decisionServer, kbPath string, sizes windows) func(history []llm.Message, userInput string) agent.Interception {
+	t.Helper()
+
+	intercept := Interceptor(newClassifier(t, server), newSkillCollection(t), []string{testUserSkill}, kbPath, testModels, sizes.infos())
 
 	return func(history []llm.Message, userInput string) agent.Interception {
 		return intercept(t.Context(), history, userInput)
@@ -141,13 +164,23 @@ func newInterceptor(t *testing.T, server *decisionServer, kbPath string) func(hi
 
 func conversation(lastReply string) []llm.Message {
 	return []llm.Message{
-		llm.SystemMessage{Content: "sys"},
+		llm.SystemMessage{Content: testPrompt},
 		llm.UserMessage{Content: testRequest},
 		llm.AssistantMessage{Content: "earlier reply"},
 		llm.UserMessage{Content: "what about rate limits?"},
 		llm.AssistantMessage{ToolCalls: []llm.ToolCall{{ID: "c1", Name: "find_symbol"}}},
 		llm.ToolMessage{ToolCallID: "c1", ToolName: "find_symbol", Content: "found"},
 		llm.AssistantMessage{Content: lastReply},
+	}
+}
+
+func conversationOfSize(tokens int) []llm.Message {
+	return []llm.Message{
+		llm.SystemMessage{Content: testPrompt},
+		llm.UserMessage{Content: "hi"},
+		llm.AssistantMessage{Content: "Hi.", Stats: llm.Stats{TotalTokens: 10}},
+		llm.UserMessage{Content: "read the code"},
+		llm.AssistantMessage{Content: "Done.", Stats: llm.Stats{TotalTokens: tokens}},
 	}
 }
 
@@ -253,7 +286,7 @@ func TestInterceptor(t *testing.T) {
 		intercept := newInterceptor(t, server, "")
 		expected := "<message>\nadd a --verbose flag\n</message>\n"
 		// when
-		intercept([]llm.Message{llm.SystemMessage{Content: "sys"}}, testRequest)
+		intercept([]llm.Message{llm.SystemMessage{Content: testPrompt}}, testRequest)
 		// then
 		requests := server.received(t)
 		require.Len(t, requests, 1)
@@ -290,14 +323,14 @@ func TestInterceptor(t *testing.T) {
 		assert.True(t, strings.HasPrefix(result, "<last-reply>\né"))
 	})
 
-	t.Run("changes nothing and does not ask when the message is over the limit", func(t *testing.T) {
+	t.Run("uses the standard model and does not ask when the message is over the limit", func(t *testing.T) {
 		// given
 		server := newDecisionServer(t, "new-capability")
 		intercept := newInterceptor(t, server, "")
 		// when
 		result := intercept(nil, strings.Repeat("x", config.ClassifierMaxInputBytes))
 		// then
-		assert.Equal(t, agent.Interception{}, result)
+		assert.Equal(t, agent.Interception{Model: testModels.Standard}, result)
 		assert.Empty(t, server.received(t))
 	})
 
@@ -338,7 +371,7 @@ func TestInterceptor(t *testing.T) {
 		assert.Contains(t, result, "new-capability")
 	})
 
-	t.Run("changes nothing when the decision model fails", func(t *testing.T) {
+	t.Run("uses the standard model when the decision model fails", func(t *testing.T) {
 		// given
 		server := newDecisionServer(t, "new-capability")
 		server.status = http.StatusBadRequest
@@ -346,7 +379,7 @@ func TestInterceptor(t *testing.T) {
 		// when
 		result := intercept(nil, testRequest)
 		// then
-		assert.Equal(t, agent.Interception{}, result)
+		assert.Equal(t, agent.Interception{Model: testModels.Standard}, result)
 	})
 
 	t.Run("ignores only the answer that is not an option", func(t *testing.T) {
@@ -363,7 +396,7 @@ func TestInterceptor(t *testing.T) {
 			{
 				name:     "level",
 				question: levelID,
-				expected: agent.Interception{Text: routedRequest, Effort: llm.EffortMedium},
+				expected: agent.Interception{Text: routedRequest, Model: testModels.Standard, Effort: llm.EffortMedium},
 			},
 			{
 				name:     "effort",
@@ -437,5 +470,126 @@ func TestInterceptor(t *testing.T) {
 		assert.Contains(t, result[simpleLevel], "Model: "+testModels.Simple)
 		assert.Contains(t, result[standardLevel], "Model: "+testModels.Standard)
 		assert.Contains(t, result[complexLevel], "Model: "+testModels.Complex)
+	})
+
+	t.Run("offers only the levels whose window has room for the conversation", func(t *testing.T) {
+		testCases := []struct {
+			name     string
+			sizes    windows
+			tokens   int
+			expected []string
+		}{
+			{
+				name:     "a window exactly 60% full",
+				sizes:    windows{simple: 100_000, standard: 200_000, complex: 400_000},
+				tokens:   60_000,
+				expected: []string{simpleLevel, standardLevel, complexLevel},
+			},
+			{
+				name:     "a window just over 60% full",
+				sizes:    windows{simple: 100_000, standard: 200_000, complex: 400_000},
+				tokens:   60_001,
+				expected: []string{standardLevel, complexLevel},
+			},
+			{
+				name:     "three equal windows almost full",
+				sizes:    windows{simple: 100_000, standard: 100_000, complex: 100_000},
+				tokens:   99_000,
+				expected: []string{simpleLevel, standardLevel, complexLevel},
+			},
+			{
+				name:     "an unknown window",
+				sizes:    windows{simple: 0, standard: 100_000, complex: 200_000},
+				tokens:   150_000,
+				expected: []string{simpleLevel, complexLevel},
+			},
+		}
+
+		for _, testCase := range testCases {
+			t.Run(testCase.name, func(t *testing.T) {
+				// given
+				server := newDecisionServer(t, noneOption)
+				intercept := newInterceptorWithWindows(t, server, "", testCase.sizes)
+				// when
+				intercept(conversationOfSize(testCase.tokens), testRequest)
+				// then
+				result := slices.Collect(maps.Keys(server.options(t, levelID)))
+				assert.ElementsMatch(t, testCase.expected, result)
+			})
+		}
+	})
+
+	t.Run("uses the only level that remains without asking for a level", func(t *testing.T) {
+		testCases := []struct {
+			name     string
+			sizes    windows
+			tokens   int
+			expected string
+		}{
+			{
+				name:     "complex has the largest window",
+				sizes:    windows{simple: 100_000, standard: 200_000, complex: 400_000},
+				tokens:   390_000,
+				expected: testModels.Complex,
+			},
+			{
+				name:     "simple has the largest window",
+				sizes:    windows{simple: 128_000, standard: 64_000, complex: 48_000},
+				tokens:   50_000,
+				expected: testModels.Simple,
+			},
+		}
+
+		for _, testCase := range testCases {
+			t.Run(testCase.name, func(t *testing.T) {
+				// given
+				server := newDecisionServer(t, "new-capability")
+				intercept := newInterceptorWithWindows(t, server, "", testCase.sizes)
+				expected := agent.Interception{Text: routedRequest, Model: testCase.expected, Effort: llm.EffortMedium}
+				// when
+				result := intercept(conversationOfSize(testCase.tokens), testRequest)
+				// then
+				requests := server.received(t)
+				require.Len(t, requests, 1)
+				assert.NotContains(t, requests[0].Questions, levelID)
+				assert.Equal(t, expected, result)
+			})
+		}
+	})
+
+	t.Run("falls back to the largest window when the standard level has no room", func(t *testing.T) {
+		testCases := []struct {
+			name     string
+			sizes    windows
+			expected string
+		}{
+			{name: "simple is the largest", sizes: windows{simple: 400_000, standard: 100_000, complex: 200_000}, expected: testModels.Simple},
+			{name: "simple and complex are equal", sizes: windows{simple: 400_000, standard: 100_000, complex: 400_000}, expected: testModels.Complex},
+		}
+
+		for _, testCase := range testCases {
+			t.Run(testCase.name, func(t *testing.T) {
+				// given
+				server := newDecisionServer(t, noneOption)
+				server.status = http.StatusBadRequest
+				intercept := newInterceptorWithWindows(t, server, "", testCase.sizes)
+				expected := agent.Interception{Model: testCase.expected}
+				// when
+				result := intercept(conversationOfSize(90_000), testRequest)
+				// then
+				assert.Equal(t, expected, result)
+			})
+		}
+	})
+
+	t.Run("ignores a level that was left out", func(t *testing.T) {
+		// given
+		server := newDecisionServer(t, noneOption)
+		server.answers[levelID] = simpleLevel
+		intercept := newInterceptorWithWindows(t, server, "", windows{simple: 100_000, standard: 200_000, complex: 400_000})
+		// when
+		result := intercept(conversationOfSize(90_000), testRequest)
+		// then
+		assert.Equal(t, testModels.Standard, result.Model)
 	})
 }

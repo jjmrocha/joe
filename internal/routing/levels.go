@@ -41,32 +41,32 @@ var effortDescriptions = map[string]string{
 	string(llm.EffortMax):    "Hard reasoning — a design with trade-offs, a bug with no clear cause, a concurrency or security problem",
 }
 
-func levelQuestion(models config.Models) decision.Choice {
-	return decision.Choice{
-		Instructions: levelInstructions,
-		Options: map[string]string{
-			simpleLevel:   simpleDescription + " Model: " + models.Simple,
-			standardLevel: standardDescription + " Model: " + models.Standard,
-			complexLevel:  complexDescription + " Model: " + models.Complex,
-		},
+type level struct {
+	id          string
+	description string
+	model       string
+	window      int
+}
+
+func buildLevels(models config.Models, infos map[string]*llm.ModelInfo) []level {
+	return []level{
+		{id: complexLevel, description: complexDescription, model: models.Complex, window: infos[models.Complex].ContextSize},
+		{id: standardLevel, description: standardDescription, model: models.Standard, window: infos[models.Standard].ContextSize},
+		{id: simpleLevel, description: simpleDescription, model: models.Simple, window: infos[models.Simple].ContextSize},
 	}
+}
+
+func levelQuestion(levels []level) decision.Choice {
+	options := make(map[string]string, len(levels))
+	for _, l := range levels {
+		options[l.id] = l.description + " Model: " + l.model
+	}
+
+	return decision.Choice{Instructions: levelInstructions, Options: options}
 }
 
 func effortQuestion() decision.Choice {
 	return decision.Choice{Instructions: effortInstructions, Options: effortDescriptions}
-}
-
-func modelOf(level string, models config.Models) string {
-	switch level {
-	case simpleLevel:
-		return models.Simple
-	case standardLevel:
-		return models.Standard
-	case complexLevel:
-		return models.Complex
-	default:
-		return ""
-	}
 }
 
 func effortOf(selected string) llm.Effort {

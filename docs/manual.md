@@ -159,7 +159,11 @@ In the same request as the skill, joe asks the decision model how hard the work 
 - The model: `simple`, `standard` or `complex`, from the profile's `llm.models`.
 - The effort: `off`, `low`, `medium` or `max`.
 
-The choice applies to that message only. When the decision model fails or takes longer than five seconds, joe answers the message on `standard` with medium effort. There is no command to set them. The line under each reply shows what joe used.
+The choice applies to that message only. When the decision model fails or takes longer than five seconds, joe answers the message on `standard` with medium effort.
+
+joe does not offer a model when the conversation already fills more than 60% of its context window. The model with the largest window is always offered. When only one model remains, joe uses it. When `standard` is not offered and the decision model fails, joe uses the model with the largest window.
+
+There is no command to set the model or the effort. The line under each reply shows what joe used.
 
 A change of model costs more on that message, because the provider's cached conversation belongs to the previous model.
 

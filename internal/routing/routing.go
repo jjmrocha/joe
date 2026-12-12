@@ -28,20 +28,23 @@ type option struct {
 	description string
 }
 
-func Interceptor(classifier *decision.Decision, skillCollection *skills.Collection, userSkills []string, kbPath string, models config.Models) agent.Interceptor {
+func Interceptor(classifier *decision.Decision, skillCollection *skills.Collection, userSkills []string, kbPath string, models config.Models, infos map[string]*llm.ModelInfo) agent.Interceptor {
 	withKB := kbPath != ""
 	options := buildOptions(skillCollection, userSkills, withKB)
 	skillQuestion := decision.Choice{Instructions: instructions(withKB), Options: descriptions(options)}
+	levels := buildLevels(models, infos)
 
 	return func(ctx context.Context, history []llm.Message, userInput string) agent.Interception {
+		fitting := fittingLevels(levels, conversationTokens(history))
+
 		state, fits := buildState(history, userInput)
 		if !fits {
-			return agent.Interception{}
+			return agent.Interception{Model: modelOf("", fitting)}
 		}
 
-		questions := map[string]decision.Question{
-			levelID:  levelQuestion(models),
-			effortID: effortQuestion(),
+		questions := map[string]decision.Question{effortID: effortQuestion()}
+		if len(fitting) > 1 {
+			questions[levelID] = levelQuestion(fitting)
 		}
 		if !namesOption(userInput, options) {
 			questions[skillID] = skillQuestion
@@ -51,7 +54,7 @@ func Interceptor(classifier *decision.Decision, skillCollection *skills.Collecti
 
 		return agent.Interception{
 			Text:   withSkill(options[selected(answers, skillID)].skill, userInput),
-			Model:  modelOf(selected(answers, levelID), models),
+			Model:  modelOf(selected(answers, levelID), fitting),
 			Effort: effortOf(selected(answers, effortID)),
 		}
 	}
