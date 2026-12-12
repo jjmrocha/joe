@@ -35,29 +35,49 @@ func Interceptor(classifier *decision.Decision, skillCollection *skills.Collecti
 	levels := buildLevels(models, infos)
 
 	return func(ctx context.Context, history []llm.Message, userInput string) agent.Interception {
-		fitting := fittingLevels(levels, conversationTokens(history))
-
-		state, fits := buildState(history, userInput)
-		if !fits {
-			return agent.Interception{Model: modelOf("", fitting)}
-		}
-
-		questions := map[string]decision.Question{effortID: effortQuestion()}
-		if len(fitting) > 1 {
-			questions[levelID] = levelQuestion(fitting)
-		}
+		questions := make(map[string]decision.Question)
 		if !namesOption(userInput, options) {
 			questions[skillID] = skillQuestion
 		}
 
-		answers := ask(ctx, classifier, state, questions)
+		interception, answers := decide(ctx, classifier, levels, questions, history, userInput)
+		interception.Text = withSkill(options[selected(answers, skillID)].skill, userInput)
 
-		return agent.Interception{
-			Text:   withSkill(options[selected(answers, skillID)].skill, userInput),
-			Model:  modelOf(selected(answers, levelID), fitting),
-			Effort: effortOf(selected(answers, effortID)),
-		}
+		return interception
 	}
+}
+
+func SubagentInterceptor(classifier *decision.Decision, models config.Models, infos map[string]*llm.ModelInfo) agent.Interceptor {
+	levels := buildLevels(models, infos)
+
+	return func(ctx context.Context, history []llm.Message, task string) agent.Interception {
+		interception, _ := decide(ctx, classifier, levels, map[string]decision.Question{}, history, task)
+
+		return interception
+	}
+}
+
+func decide(ctx context.Context, classifier *decision.Decision, levels []level, questions map[string]decision.Question, history []llm.Message, userInput string) (agent.Interception, map[string]decision.Answer) {
+	fitting := fittingLevels(levels, conversationTokens(history))
+
+	state, fits := buildState(history, userInput)
+	if !fits {
+		return agent.Interception{Model: pickLevel("", fitting).model}, nil
+	}
+
+	questions[effortID] = effortQuestion()
+	if len(fitting) > 1 {
+		questions[levelID] = levelQuestion(fitting)
+	}
+
+	answers := ask(ctx, classifier, state, questions)
+
+	chosen := pickLevel(selected(answers, levelID), fitting)
+
+	return agent.Interception{
+		Model:  chosen.model,
+		Effort: effortOf(selected(answers, effortID), chosen),
+	}, answers
 }
 
 func namesOption(userInput string, options map[string]option) bool {

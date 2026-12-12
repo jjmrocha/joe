@@ -24,29 +24,27 @@ import (
 )
 
 const (
-	testRepoPath        = "/src/joe"
-	testKBPath          = "/srv/wiki"
-	testExplorerModel   = "deepseek/deepseek-v4-flash"
-	testReviewerModel   = "qwen/qwen3.7-plus"
-	testResearcherModel = "z-ai/glm-5.3"
-	answerReply         = `{"message":{"content":"the answer"},"done":true,"prompt_eval_count":20,"eval_count":10}`
-	modelInfo           = `{"model_info":{"general.architecture":"test","test.context_length":8192}}`
-	explorerLine        = "- explorer:"
-	reviewerLine        = "- reviewer:"
-	researcherLine      = "- researcher:"
-	explorerListed      = explorerLine + " Reads code"
-	reviewerListed      = reviewerLine + " Audits code"
-	researcherListed    = researcherLine + " Searches the web"
+	testStandardModel = "main"
+	testChosenModel   = "chosen"
+	testRepoPath      = "/src/joe"
+	testKBPath        = "/srv/wiki"
+	answerReply       = `{"message":{"content":"the answer"},"done":true,"prompt_eval_count":20,"eval_count":10}`
+	modelInfo         = `{"model_info":{"general.architecture":"test","test.context_length":8192}}`
+	explorerLine      = "- explorer:"
+	reviewerLine      = "- reviewer:"
+	researcherLine    = "- researcher:"
+	explorerListed    = explorerLine + " Reads code"
+	reviewerListed    = reviewerLine + " Audits code"
+	researcherListed  = researcherLine + " Searches the web"
 )
 
 func newConfig(explorerOn, reviewerOn bool) *config.Config {
 	return &config.Config{
 		KBPath: testKBPath,
-		LLM:    config.LLM{Provider: llm.ProviderOllama, Models: config.Models{Simple: "small", Standard: "main", Complex: "large"}},
+		LLM:    config.LLM{Provider: llm.ProviderOllama, Models: config.Models{Simple: "small", Standard: testStandardModel, Complex: "large"}},
 		Subagents: config.Subagents{
-			Explorer:   config.Subagent{Model: testExplorerModel, Effort: llm.EffortLow, Enabled: explorerOn},
-			Reviewer:   config.Subagent{Model: testReviewerModel, Effort: llm.EffortMax, Enabled: reviewerOn},
-			Researcher: config.Subagent{Model: testResearcherModel, Effort: llm.EffortOff},
+			Explorer: config.Subagent{Enabled: explorerOn},
+			Reviewer: config.Subagent{Enabled: reviewerOn},
 		},
 	}
 }
@@ -189,6 +187,10 @@ func newClassifier(t *testing.T) *decision.Decision {
 	return classifier
 }
 
+func chooseModel(context.Context, []llm.Message, string) agent.Interception {
+	return agent.Interception{Model: testChosenModel}
+}
+
 func TestStart(t *testing.T) {
 	t.Run("adds no subagent tool when no subagent is enabled", func(t *testing.T) {
 		// given
@@ -247,14 +249,14 @@ func TestStart(t *testing.T) {
 		}
 	})
 
-	t.Run("gives the explorer the shared client, its model, the repository, the knowledge base and the classifier", func(t *testing.T) {
+	t.Run("gives the explorer the shared client, the standard model, the interceptor, the repository, the knowledge base and the classifier", func(t *testing.T) {
 		// given
 		fake := installFakeExplorer(t, nil)
 		toolBox := tools.NewToolBox()
 		classifier := newClassifier(t)
 		client := newModel(t, func() {})
 		// when
-		team, err := Start(t.Context(), toolBox, Request{Config: newConfig(true, false), LLM: client, RepoPath: testRepoPath, Classifier: classifier, Progress: &fakeProgress{}})
+		team, err := Start(t.Context(), toolBox, Request{Config: newConfig(true, false), LLM: client, RepoPath: testRepoPath, Classifier: classifier, Interceptor: chooseModel, Progress: &fakeProgress{}})
 		// then
 		require.NoError(t, err)
 		t.Cleanup(team.Close)
@@ -262,8 +264,8 @@ func TestStart(t *testing.T) {
 		require.Len(t, fake.requests, 1)
 		result := fake.requests[0]
 		assert.Same(t, client, result.LLM)
-		assert.Equal(t, testExplorerModel, result.Model)
-		assert.Equal(t, llm.EffortLow, result.Effort)
+		assert.Equal(t, testStandardModel, result.Model)
+		assert.Equal(t, testChosenModel, result.Interceptor(t.Context(), nil, "task").Model)
 		assert.Equal(t, testRepoPath, result.RepoPath)
 		assert.Equal(t, testKBPath, result.KBPath)
 		assert.Same(t, classifier, result.Classifier)
@@ -283,7 +285,7 @@ func TestStart(t *testing.T) {
 		assert.False(t, found)
 	})
 
-	t.Run("gives the reviewer the shared client, its model, the repository, the user's instructions and the classifier", func(t *testing.T) {
+	t.Run("gives the reviewer the shared client, the standard model, the interceptor, the repository, the user's instructions and the classifier", func(t *testing.T) {
 		// given
 		installFakeExplorer(t, nil)
 		fake := installFakeReviewer(t, nil)
@@ -298,6 +300,7 @@ func TestStart(t *testing.T) {
 			RepoPath:         testRepoPath,
 			UserInstructions: expected,
 			Classifier:       classifier,
+			Interceptor:      chooseModel,
 			Progress:         &fakeProgress{},
 		})
 		// then
@@ -307,8 +310,8 @@ func TestStart(t *testing.T) {
 		require.Len(t, fake.requests, 1)
 		result := fake.requests[0]
 		assert.Same(t, client, result.LLM)
-		assert.Equal(t, testReviewerModel, result.Model)
-		assert.Equal(t, llm.EffortMax, result.Effort)
+		assert.Equal(t, testStandardModel, result.Model)
+		assert.Equal(t, testChosenModel, result.Interceptor(t.Context(), nil, "task").Model)
 		assert.Equal(t, testRepoPath, result.RepoPath)
 		assert.Equal(t, expected, result.UserInstructions)
 		assert.Same(t, classifier, result.Classifier)
@@ -330,7 +333,7 @@ func TestStart(t *testing.T) {
 		assert.False(t, found)
 	})
 
-	t.Run("gives the researcher the shared client, its model, the repository and the classifier", func(t *testing.T) {
+	t.Run("gives the researcher the shared client, the standard model, the interceptor, the repository and the classifier", func(t *testing.T) {
 		// given
 		installFakeExplorer(t, nil)
 		installFakeReviewer(t, nil)
@@ -339,7 +342,7 @@ func TestStart(t *testing.T) {
 		classifier := newClassifier(t)
 		client := newModel(t, func() {})
 		// when
-		team, err := Start(t.Context(), toolBox, Request{Config: withResearcher(newConfig(false, false)), LLM: client, RepoPath: testRepoPath, Classifier: classifier, Progress: &fakeProgress{}})
+		team, err := Start(t.Context(), toolBox, Request{Config: withResearcher(newConfig(false, false)), LLM: client, RepoPath: testRepoPath, Classifier: classifier, Interceptor: chooseModel, Progress: &fakeProgress{}})
 		// then
 		require.NoError(t, err)
 		t.Cleanup(team.Close)
@@ -347,8 +350,8 @@ func TestStart(t *testing.T) {
 		require.Len(t, fake.requests, 1)
 		result := fake.requests[0]
 		assert.Same(t, client, result.LLM)
-		assert.Equal(t, testResearcherModel, result.Model)
-		assert.Equal(t, llm.EffortOff, result.Effort)
+		assert.Equal(t, testStandardModel, result.Model)
+		assert.Equal(t, testChosenModel, result.Interceptor(t.Context(), nil, "task").Model)
 		assert.Equal(t, testRepoPath, result.RepoPath)
 		assert.Same(t, classifier, result.Classifier)
 	})

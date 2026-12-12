@@ -20,7 +20,7 @@ type Spec struct {
 	Name        string
 	Description string
 	Model       string
-	Effort      llm.Effort
+	Interceptor agent.Interceptor
 	Skills      []string
 	Guard       guard.Paths
 	OpenPacks   func(ctx context.Context, toolBox *tools.ToolBox, toolPacks *toolpacks.Set) error
@@ -55,7 +55,7 @@ func Register(ctx context.Context, manager *subagent.Manager, llmClient *llm.LLM
 	}
 
 	// Initialize the agent
-	childAgent, err := agent.New(ctx, agent.Config{Model: spec.Model, Effort: spec.Effort}, llmClient)
+	childAgent, err := agent.New(ctx, agent.Config{Model: spec.Model, Effort: llm.EffortMedium, Interceptor: spec.Interceptor}, llmClient)
 	if err != nil {
 		return nil, fmt.Errorf("agent: %w", err)
 	}

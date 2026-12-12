@@ -32,12 +32,12 @@ func largestWindow(levels []level) level {
 	return slices.MaxFunc(levels, func(a, b level) int { return cmp.Compare(a.window, b.window) })
 }
 
-func modelOf(selected string, fitting []level) string {
+func pickLevel(selected string, fitting []level) level {
 	for _, id := range []string{selected, standardLevel} {
 		if i := slices.IndexFunc(fitting, func(l level) bool { return l.id == id }); i >= 0 {
-			return fitting[i].model
+			return fitting[i]
 		}
 	}
 
-	return largestWindow(fitting).model
+	return largestWindow(fitting)
 }

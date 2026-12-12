@@ -92,6 +92,7 @@ func Run(ctx context.Context, cfg *config.Config, sessionID string, debug bool) 
 		RepoPath:         ws.repoPath,
 		UserInstructions: ws.repoInstructions,
 		Classifier:       classifier,
+		Interceptor:      routing.SubagentInterceptor(classifier, models, levelInfo),
 		Progress:         waiting,
 	})
 	if err != nil {

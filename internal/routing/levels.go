@@ -42,17 +42,28 @@ var effortDescriptions = map[string]string{
 }
 
 type level struct {
-	id          string
-	description string
-	model       string
-	window      int
+	id                string
+	description       string
+	model             string
+	window            int
+	reasoningRequired bool
 }
 
 func buildLevels(models config.Models, infos map[string]*llm.ModelInfo) []level {
 	return []level{
-		{id: complexLevel, description: complexDescription, model: models.Complex, window: infos[models.Complex].ContextSize},
-		{id: standardLevel, description: standardDescription, model: models.Standard, window: infos[models.Standard].ContextSize},
-		{id: simpleLevel, description: simpleDescription, model: models.Simple, window: infos[models.Simple].ContextSize},
+		newLevel(complexLevel, complexDescription, infos[models.Complex]),
+		newLevel(standardLevel, standardDescription, infos[models.Standard]),
+		newLevel(simpleLevel, simpleDescription, infos[models.Simple]),
+	}
+}
+
+func newLevel(id, description string, info *llm.ModelInfo) level {
+	return level{
+		id:                id,
+		description:       description,
+		model:             info.Name,
+		window:            info.ContextSize,
+		reasoningRequired: info.Capabilities.ReasoningRequired,
 	}
 }
 
@@ -69,10 +80,15 @@ func effortQuestion() decision.Choice {
 	return decision.Choice{Instructions: effortInstructions, Options: effortDescriptions}
 }
 
-func effortOf(selected string) llm.Effort {
+func effortOf(selected string, chosen level) llm.Effort {
 	if _, known := effortDescriptions[selected]; !known {
 		return ""
 	}
 
-	return llm.Effort(selected)
+	effort := llm.Effort(selected)
+	if effort == llm.EffortOff && chosen.reasoningRequired {
+		return llm.EffortLow
+	}
+
+	return effort
 }

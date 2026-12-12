@@ -59,7 +59,7 @@ Name of the classifier API key variable: OPEN_ROUTER_KEY
 | Knowledge base | Whether joe gets the `kbase_*` tools. The folder must exist; joe asks until it does. `~` is expanded and the full path stored |
 | Classifier provider, model name, API key variable | The model behind the guard and the `decision_*` tools. It is required. It runs on OpenRouter (JEV or an equivalent model) or on a local Ollama server. The key question is skipped on Ollama |
 
-The folder question appears only after `yes`. Setup puts the subagents on the standard model with `effort: medium`, registers two MCP servers (both off) and clones the skills:
+The folder question appears only after `yes`. Setup turns on the subagents (the researcher only when its tools are installed), registers two MCP servers (both off) and clones the skills:
 
 ```
 ~/.config/joe/
@@ -157,11 +157,13 @@ Each file holds `session`, `sequence`, `agent`, `finished` (UTC), `repo`, `error
 In the same request as the skill, joe asks the decision model how hard the work is. The answer sets two things for the message:
 
 - The model: `simple`, `standard` or `complex`, from the profile's `llm.models`.
-- The effort: `off`, `low`, `medium` or `max`.
+- The effort: `off`, `low`, `medium` or `max`. Some models cannot stop reasoning. For them, joe uses `low` instead of `off`.
 
 The choice applies to that message only. When the decision model fails or takes longer than five seconds, joe answers the message on `standard` with medium effort.
 
 joe does not offer a model when the conversation already fills more than 60% of its context window. The model with the largest window is always offered. When only one model remains, joe uses it. When `standard` is not offered and the decision model fails, joe uses the model with the largest window.
+
+The same choice is made for each task the main agent gives to a subagent, from the text of that task.
 
 There is no command to set the model or the effort. The line under each reply shows what joe used.
 
@@ -365,9 +367,9 @@ Each profile is complete: joe runs exactly what the file says, with no merging a
     "model": "typesafe/jev-1.13"
   },
   "subagents": {
-    "explorer": { "model": "z-ai/glm-5.3-flash", "effort": "medium", "enabled": true },
-    "reviewer": { "model": "z-ai/glm-5.3-flash", "effort": "medium", "enabled": true },
-    "researcher": { "model": "z-ai/glm-5.3-flash", "effort": "medium", "enabled": true }
+    "explorer": { "enabled": true },
+    "reviewer": { "enabled": true },
+    "researcher": { "enabled": true }
   }
 }
 ```
@@ -389,8 +391,6 @@ Each profile is complete: joe runs exactly what the file says, with no merging a
 | `classifier.api-key-env` | Name of the variable holding the key. Required except on Ollama |
 | `classifier.model` | Classification model, e.g. `typesafe/jev-1.13` |
 | `subagents` | One entry per subagent: `explorer`, `reviewer` and `researcher`. A missing entry, or a missing section, leaves that subagent out |
-| `subagents.<name>.model` | Model the subagent runs on. Required when the subagent is enabled. It uses the `llm` provider, base URL and key |
-| `subagents.<name>.effort` | `off`, `low`, `medium` or `max`. Setup writes `medium` |
 | `subagents.<name>.enabled` | `true` registers the subagent; `false` or absent leaves it out |
 
 A subagent is a helper agent the main agent hands one task to, through the `subagent` tool; only its final answer comes back. All three are read-only:
@@ -399,7 +399,7 @@ A subagent is a helper agent the main agent hands one task to, through the `suba
 - **reviewer** audits a scope through one lens (architecture, quality, performance, security or style) with the matching skill, and returns candidate findings. It also judges the code against your instruction files: code that breaks one of their rules is a finding, and code that follows one is not. It starts its own Serena and does not read the knowledge base.
 - **researcher** answers questions about the world outside the repository with donsetch and context7, citing URLs. It cannot reach the repository or the knowledge base.
 
-joe validates the whole profile before the session opens and lists every fault at once: unknown provider, subagent effort, instructions or `mcps-on` server; a skill that isn't a bare name; a relative `kb-path`; an empty model; an unset API-key variable. Unknown keys are rejected.
+joe validates the whole profile before the session opens and lists every fault at once: unknown provider, instructions or `mcps-on` server; a skill that isn't a bare name; a relative `kb-path`; an empty model; an unset API-key variable. Unknown keys are rejected.
 
 ---
 
@@ -416,9 +416,8 @@ joe validates the whole profile before the session opens and lists every fault a
 | `api key variable is not set` | `api-key-env` names an empty variable | `export` it, or point `api-key-env` at the one you use |
 | `provider is not openrouter, ollama or anthropic` | Unknown `llm.provider` | Use one of the three |
 | `classifier provider is not openrouter or ollama` | Any other `classifier.provider` | Use one of the two |
-| `effort is not off, low, medium or max` | Unknown `subagents.<name>.effort` | Use one of the four |
-| `model is not set` | Empty `llm.models.<level>`, `classifier.model` or enabled `subagents.<name>.model` | Set it |
-| `json: unknown field "model"` | A profile from before the three models: `llm.model`, `llm.effort` and a `models` list | Replace them with the `models` object above |
+| `model is not set` | Empty `llm.models.<level>` or `classifier.model` | Set it |
+| `json: unknown field "model"` or `"effort"` | An old profile: `llm.model`, `llm.effort` and a `models` list, or a `model` or `effort` in a `subagents` entry | Replace the `llm` ones with the `models` object above. Delete the `subagents` ones |
 | `mcps-on names a server that is not registered` | `mcps-on` lists a name missing from `mcps` | Add the server to `mcps` or remove the name |
 | `mcp: <name>: MCP command is required` | An `mcps` entry has no `command` | Add the command, or remove the entry |
 | `instructions is not claude or agents` | Unknown `instructions` | Use `claude` or `agents` |

@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/jjmrocha/ai-toolkit/agent"
 	"github.com/jjmrocha/ai-toolkit/decision"
 	"github.com/jjmrocha/ai-toolkit/llm"
 	"github.com/jjmrocha/ai-toolkit/mcp"
@@ -71,7 +72,6 @@ func newSpec(pack *fakePack, prompts *[][]mcp.Instruction) Spec {
 		Name:        testName,
 		Description: testDescription,
 		Model:       testModel,
-		Effort:      llm.EffortLow,
 		Guard:       guard.Paths{Repo: "/src/joe"},
 		OpenPacks: func(_ context.Context, _ *tools.ToolBox, toolPacks *toolpacks.Set) error {
 			return toolPacks.Add(pack, nil)
@@ -179,5 +179,66 @@ func TestRegister(t *testing.T) {
 		// then
 		require.ErrorIs(t, err, llm.ErrModelNotFound)
 		assert.Contains(t, err.Error(), "agent: ")
+	})
+
+	t.Run("runs each task on the model and the effort the interceptor picks", func(t *testing.T) {
+		testCases := []struct {
+			name           string
+			interceptor    agent.Interceptor
+			expectedModel  string
+			expectedEffort llm.Effort
+		}{
+			{
+				name: "picked",
+				interceptor: func(context.Context, []llm.Message, string) agent.Interception {
+					return agent.Interception{Model: "chosen", Effort: llm.EffortMax}
+				},
+				expectedModel:  "chosen",
+				expectedEffort: llm.EffortMax,
+			},
+			{
+				name:           "nothing picked",
+				interceptor:    func(context.Context, []llm.Message, string) agent.Interception { return agent.Interception{} },
+				expectedModel:  testModel,
+				expectedEffort: llm.EffortMedium,
+			},
+		}
+
+		for _, testCase := range testCases {
+			t.Run(testCase.name, func(t *testing.T) {
+				// given
+				client := newLLM(t, func(w http.ResponseWriter, r *http.Request) {
+					if r.URL.Path != "/api/chat" {
+						knownModel(w, r)
+						return
+					}
+
+					w.Header().Set("Content-Type", "application/json")
+					_, _ = io.WriteString(w, `{"message":{"content":"the answer"},"done":true}`)
+				})
+				manager := subagent.NewManager()
+
+				var conversation []llm.Message
+
+				manager.SetDebugger(func(_ string, messages []llm.Message, _ error) { conversation = messages })
+
+				spec := newSpec(&fakePack{}, &[][]mcp.Instruction{})
+				spec.Interceptor = testCase.interceptor
+
+				closeFn, err := Register(t.Context(), manager, client, newClassifier(t), spec)
+				require.NoError(t, err)
+				t.Cleanup(closeFn)
+				// when
+				_, err = manager.Run(t.Context(), testName, "find it")
+				// then
+				require.NoError(t, err)
+				require.NotEmpty(t, conversation)
+
+				result, isReply := conversation[len(conversation)-1].(llm.AssistantMessage)
+				require.True(t, isReply)
+				assert.Equal(t, testCase.expectedModel, result.Model)
+				assert.Equal(t, testCase.expectedEffort, result.Effort)
+			})
+		}
 	})
 }

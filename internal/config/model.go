@@ -53,9 +53,7 @@ type Subagents struct {
 }
 
 type Subagent struct {
-	Model   string     `json:"model"`
-	Effort  llm.Effort `json:"effort"`
-	Enabled bool       `json:"enabled"`
+	Enabled bool `json:"enabled"`
 }
 
 type MCP struct {

@@ -5,7 +5,6 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/jjmrocha/ai-toolkit/llm"
 	"github.com/jjmrocha/joe/internal/instructions"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -20,9 +19,6 @@ const (
 	testModels       = `{"simple": "` + testSimpleModel + `", "standard": "` + testModel + `", "complex": "` + testComplexModel + `"}`
 
 	testClassifierModel = "typesafe/jev-1.13"
-	testExplorerModel   = "deepseek/deepseek-v4-flash"
-	testReviewerModel   = "qwen/qwen3.7-plus"
-	testResearcherModel = "z-ai/glm-5.3"
 )
 
 func validProfile() string {
@@ -40,9 +36,9 @@ func validProfile() string {
   "mcps-on": ["context7"],
   "classifier": {"provider": "ollama", "model": "` + testClassifierModel + `"},
   "subagents": {
-    "explorer": {"model": "` + testExplorerModel + `", "effort": "low", "enabled": true},
-    "reviewer": {"model": "` + testReviewerModel + `", "effort": "medium", "enabled": true},
-    "researcher": {"model": "` + testResearcherModel + `", "effort": "max", "enabled": true}
+    "explorer": {"enabled": true},
+    "reviewer": {"enabled": true},
+    "researcher": {"enabled": true}
   }
 }`
 }
@@ -219,36 +215,6 @@ func TestLoad(t *testing.T) {
 				content:  profileWith(`"classifier": {"provider": "openrouter", "model": "` + testClassifierModel + `"}`),
 				expected: ErrMissingAPIKey,
 			},
-			{
-				name:     "explorer effort",
-				content:  profileWith(`"subagents": {"explorer": {"model": "m", "effort": "extreme", "enabled": true}}`),
-				expected: ErrInvalidEffort,
-			},
-			{
-				name:     "explorer model",
-				content:  profileWith(`"subagents": {"explorer": {"model": "", "effort": "medium", "enabled": true}}`),
-				expected: ErrMissingModel,
-			},
-			{
-				name:     "reviewer effort",
-				content:  profileWith(`"subagents": {"explorer": {"model": "m", "effort": "low"}, "reviewer": {"model": "m", "effort": "extreme", "enabled": true}}`),
-				expected: ErrInvalidEffort,
-			},
-			{
-				name:     "reviewer model",
-				content:  profileWith(`"subagents": {"explorer": {"model": "m", "effort": "low"}, "reviewer": {"model": "", "effort": "medium", "enabled": true}}`),
-				expected: ErrMissingModel,
-			},
-			{
-				name:     "researcher effort",
-				content:  profileWith(`"subagents": {"explorer": {"model": "m", "effort": "low"}, "reviewer": {"model": "m", "effort": "low"}, "researcher": {"model": "m", "effort": "extreme", "enabled": true}}`),
-				expected: ErrInvalidEffort,
-			},
-			{
-				name:     "researcher model",
-				content:  profileWith(`"subagents": {"explorer": {"model": "m", "effort": "low"}, "reviewer": {"model": "m", "effort": "low"}, "researcher": {"model": "", "effort": "low", "enabled": true}}`),
-				expected: ErrMissingModel,
-			},
 		}
 
 		for _, testCase := range testCases {
@@ -399,9 +365,9 @@ func TestLoad(t *testing.T) {
 		// then
 		require.NoError(t, err)
 		expected := Subagents{
-			Explorer:   Subagent{Model: testExplorerModel, Effort: llm.EffortLow, Enabled: true},
-			Reviewer:   Subagent{Model: testReviewerModel, Effort: llm.EffortMedium, Enabled: true},
-			Researcher: Subagent{Model: testResearcherModel, Effort: llm.EffortMax, Enabled: true},
+			Explorer:   Subagent{Enabled: true},
+			Reviewer:   Subagent{Enabled: true},
+			Researcher: Subagent{Enabled: true},
 		}
 		assert.Equal(t, expected, result.Subagents)
 	})
@@ -409,7 +375,7 @@ func TestLoad(t *testing.T) {
 	t.Run("leaves the explorer disabled when the profile omits enabled", func(t *testing.T) {
 		// given
 		dir := configDir(t)
-		content := profileWith(`"subagents": {"explorer": {"model": "` + testExplorerModel + `", "effort": "medium"}, "reviewer": {"model": "` + testReviewerModel + `", "effort": "medium"}, "researcher": {"model": "` + testResearcherModel + `", "effort": "medium"}}`)
+		content := profileWith(`"subagents": {"explorer": {}, "reviewer": {}, "researcher": {}}`)
 		writeProfile(t, dir, "local", content)
 
 		t.Setenv(testKeyEnv, "sk-test")
@@ -420,79 +386,32 @@ func TestLoad(t *testing.T) {
 		assert.False(t, result.Subagents.Explorer.Enabled)
 	})
 
-	t.Run("skips the checks of a disabled subagent", func(t *testing.T) {
-		testCases := []struct {
-			name    string
-			content string
-		}{
-			{
-				name:    "no model or effort",
-				content: profileWith(`"subagents": {"explorer": {"model": "", "effort": "", "enabled": false}}`),
-			},
-			{
-				name: "no subagents section",
-				content: `{
-  "instructions": "claude",
-  "llm": {"provider": "openrouter", "api-key-env": "` + testKeyEnv + `", "models": ` + testModels + `},
-  "skills": [],
-  "mcps": {},
-  "mcps-on": [],
-  "classifier": {"provider": "ollama", "model": "` + testClassifierModel + `"}
-}`,
-			},
-		}
+	t.Run("leaves every subagent disabled without a subagents section", func(t *testing.T) {
+		// given
+		t.Setenv(testKeyEnv, "sk-test")
 
-		for _, testCase := range testCases {
-			t.Run(testCase.name, func(t *testing.T) {
-				// given
-				t.Setenv(testKeyEnv, "sk-test")
-
-				dir := configDir(t)
-				writeProfile(t, dir, "local", testCase.content)
-				// when
-				result, err := Load("local")
-				// then
-				require.NoError(t, err)
-				assert.Equal(t, Subagents{}, result.Subagents)
-			})
-		}
+		dir := configDir(t)
+		writeProfile(t, dir, "local", profileWith(`"subagents":`))
+		// when
+		result, err := Load("local")
+		// then
+		require.NoError(t, err)
+		assert.Equal(t, Subagents{}, result.Subagents)
 	})
 
-	t.Run("names the subagent in its validation errors", func(t *testing.T) {
-		testCases := []struct {
-			name     string
-			content  string
-			expected string
-		}{
-			{
-				name:     "effort",
-				content:  profileWith(`"subagents": {"explorer": {"model": "m", "effort": "extreme", "enabled": true}}`),
-				expected: "subagents.explorer: effort is not off, low, medium or max: extreme",
-			},
-			{
-				name:     "reviewer model",
-				content:  profileWith(`"subagents": {"explorer": {"model": "m", "effort": "low"}, "reviewer": {"effort": "low", "enabled": true}}`),
-				expected: "subagents.reviewer: model is not set",
-			},
-			{
-				name:     "researcher model",
-				content:  profileWith(`"subagents": {"explorer": {"model": "m", "effort": "low"}, "reviewer": {"model": "m", "effort": "low"}, "researcher": {"effort": "low", "enabled": true}}`),
-				expected: "subagents.researcher: model is not set",
-			},
-		}
-
-		for _, testCase := range testCases {
-			t.Run(testCase.name, func(t *testing.T) {
+	t.Run("rejects a subagent that names a model or an effort", func(t *testing.T) {
+		for _, setting := range []string{"model", "effort"} {
+			t.Run(setting, func(t *testing.T) {
 				// given
 				t.Setenv(testKeyEnv, "sk-test")
 
 				dir := configDir(t)
-				writeProfile(t, dir, "local", testCase.content)
+				writeProfile(t, dir, "local", profileWith(`"subagents": {"explorer": {"`+setting+`": "low", "enabled": true}}`))
 				// when
 				_, err := Load("local")
 				// then
 				require.Error(t, err)
-				assert.Contains(t, err.Error(), testCase.expected)
+				assert.Contains(t, err.Error(), `unknown field "`+setting+`"`)
 			})
 		}
 	})

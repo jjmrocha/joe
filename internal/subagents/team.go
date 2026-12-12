@@ -7,6 +7,7 @@ import (
 	"sync"
 
 	"github.com/jjmrocha/ai-chat/chat"
+	"github.com/jjmrocha/ai-toolkit/agent"
 	"github.com/jjmrocha/ai-toolkit/decision"
 	"github.com/jjmrocha/ai-toolkit/llm"
 	"github.com/jjmrocha/ai-toolkit/packs"
@@ -49,6 +50,7 @@ type Request struct {
 	RepoPath         string
 	UserInstructions []instructions.Block
 	Classifier       *decision.Decision
+	Interceptor      agent.Interceptor
 	Progress         Progress
 }
 
@@ -95,12 +97,12 @@ func members(r Request) []member {
 			enabled: cfg.Subagents.Explorer.Enabled,
 			register: func(ctx context.Context, manager *subagent.Manager) (func(), error) {
 				return registerExplorer(ctx, manager, explorer.Request{
-					LLM:        r.LLM,
-					Model:      cfg.Subagents.Explorer.Model,
-					Effort:     cfg.Subagents.Explorer.Effort,
-					RepoPath:   r.RepoPath,
-					KBPath:     cfg.KBPath,
-					Classifier: r.Classifier,
+					LLM:         r.LLM,
+					Model:       cfg.LLM.Models.Standard,
+					Interceptor: r.Interceptor,
+					RepoPath:    r.RepoPath,
+					KBPath:      cfg.KBPath,
+					Classifier:  r.Classifier,
 				})
 			},
 		},
@@ -110,8 +112,8 @@ func members(r Request) []member {
 			register: func(ctx context.Context, manager *subagent.Manager) (func(), error) {
 				return registerReviewer(ctx, manager, reviewer.Request{
 					LLM:              r.LLM,
-					Model:            cfg.Subagents.Reviewer.Model,
-					Effort:           cfg.Subagents.Reviewer.Effort,
+					Model:            cfg.LLM.Models.Standard,
+					Interceptor:      r.Interceptor,
 					RepoPath:         r.RepoPath,
 					UserInstructions: r.UserInstructions,
 					Classifier:       r.Classifier,
@@ -123,11 +125,11 @@ func members(r Request) []member {
 			enabled: cfg.Subagents.Researcher.Enabled,
 			register: func(ctx context.Context, manager *subagent.Manager) (func(), error) {
 				return registerResearcher(ctx, manager, researcher.Request{
-					LLM:        r.LLM,
-					Model:      cfg.Subagents.Researcher.Model,
-					Effort:     cfg.Subagents.Researcher.Effort,
-					RepoPath:   r.RepoPath,
-					Classifier: r.Classifier,
+					LLM:         r.LLM,
+					Model:       cfg.LLM.Models.Standard,
+					Interceptor: r.Interceptor,
+					RepoPath:    r.RepoPath,
+					Classifier:  r.Classifier,
 				})
 			},
 		},

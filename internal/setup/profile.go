@@ -171,21 +171,9 @@ func renderProfile(given answers) ([]byte, error) {
 			Model:     given.classifierModel,
 		},
 		Subagents: config.Subagents{
-			Explorer: config.Subagent{
-				Model:   given.models.Standard,
-				Effort:  llm.EffortMedium,
-				Enabled: true,
-			},
-			Reviewer: config.Subagent{
-				Model:   given.models.Standard,
-				Effort:  llm.EffortMedium,
-				Enabled: true,
-			},
-			Researcher: config.Subagent{
-				Model:   given.models.Standard,
-				Effort:  llm.EffortMedium,
-				Enabled: given.researchTools,
-			},
+			Explorer:   config.Subagent{Enabled: true},
+			Reviewer:   config.Subagent{Enabled: true},
+			Researcher: config.Subagent{Enabled: given.researchTools},
 		},
 	}
 

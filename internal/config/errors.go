@@ -7,7 +7,6 @@ var (
 	ErrInvalidProfileName        = errors.New("profile name is not a bare name")
 	ErrInvalidProvider           = errors.New("provider is not openrouter, ollama or anthropic")
 	ErrInvalidClassifierProvider = errors.New("classifier provider is not openrouter or ollama")
-	ErrInvalidEffort             = errors.New("effort is not off, low, medium or max")
 	ErrInvalidSkillName          = errors.New("skill name is not a bare name")
 	ErrInvalidKBPath             = errors.New("kb-path is not absolute")
 	ErrMissingModel              = errors.New("model is not set")

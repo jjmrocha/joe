@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/jjmrocha/ai-toolkit/agent"
 	"github.com/jjmrocha/ai-toolkit/decision"
 	"github.com/jjmrocha/ai-toolkit/llm"
 	"github.com/jjmrocha/ai-toolkit/mcp"
@@ -27,11 +28,11 @@ var (
 )
 
 type Request struct {
-	LLM        *llm.LLM
-	Model      string
-	Effort     llm.Effort
-	RepoPath   string
-	Classifier *decision.Decision
+	LLM         *llm.LLM
+	Model       string
+	Interceptor agent.Interceptor
+	RepoPath    string
+	Classifier  *decision.Decision
 }
 
 func Register(ctx context.Context, manager *subagent.Manager, r Request) (func(), error) {
@@ -39,7 +40,7 @@ func Register(ctx context.Context, manager *subagent.Manager, r Request) (func()
 		Name:        name,
 		Description: description,
 		Model:       r.Model,
-		Effort:      r.Effort,
+		Interceptor: r.Interceptor,
 		Guard:       guard.Paths{Repo: r.RepoPath},
 		OpenPacks:   openPacks,
 		Prompt: func(toolInstructions []mcp.Instruction) string {

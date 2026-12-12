@@ -17,7 +17,6 @@ var bareNamePattern = regexp.MustCompile(`^[a-zA-Z0-9_-]+$`)
 
 var (
 	providers           = sets.New(llm.ProviderOpenRouter, llm.ProviderOllama, llm.ProviderAnthropic)
-	efforts             = sets.New(llm.EffortOff, llm.EffortLow, llm.EffortMedium, llm.EffortMax)
 	classifierProviders = sets.New(decision.ProviderOpenRouter, decision.ProviderOllama)
 )
 
@@ -46,9 +45,6 @@ func validate(cfg *Config) error {
 
 	problems = append(problems, validateLLM(cfg.LLM)...)
 	problems = append(problems, validateClassifier(cfg.Classifier)...)
-	problems = append(problems, validateSubagent("explorer", cfg.Subagents.Explorer)...)
-	problems = append(problems, validateSubagent("reviewer", cfg.Subagents.Reviewer)...)
-	problems = append(problems, validateSubagent("researcher", cfg.Subagents.Researcher)...)
 
 	for _, skillName := range cfg.Skills {
 		if !isBareName(skillName) {
@@ -101,24 +97,6 @@ func validateModels(models Models) []error {
 		if level.model == "" {
 			problems = append(problems, fmt.Errorf("llm.models.%s: %w", level.name, ErrMissingModel))
 		}
-	}
-
-	return problems
-}
-
-func validateSubagent(name string, cfg Subagent) []error {
-	if !cfg.Enabled {
-		return nil
-	}
-
-	var problems []error
-
-	if !efforts.Contains(cfg.Effort) {
-		problems = append(problems, fmt.Errorf("subagents.%s: %w: %s", name, ErrInvalidEffort, cfg.Effort))
-	}
-
-	if cfg.Model == "" {
-		problems = append(problems, fmt.Errorf("subagents.%s: %w", name, ErrMissingModel))
 	}
 
 	return problems

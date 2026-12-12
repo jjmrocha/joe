@@ -593,3 +593,81 @@ func TestInterceptor(t *testing.T) {
 		assert.Equal(t, testModels.Standard, result.Model)
 	})
 }
+
+func TestSubagentInterceptor(t *testing.T) {
+	newSubagentInterceptor := func(t *testing.T, server *decisionServer) agent.Interceptor {
+		t.Helper()
+
+		return SubagentInterceptor(newClassifier(t, server), testModels, windows{simple: 1_000_000, standard: 1_000_000, complex: 1_000_000}.infos())
+	}
+	history := []llm.Message{llm.SystemMessage{Content: testPrompt}}
+	task := "Find who calls config.Load"
+
+	t.Run("names the model and the effort and keeps the task as it is", func(t *testing.T) {
+		// given
+		server := newDecisionServer(t, "new-capability")
+		server.answers[levelID] = simpleLevel
+		server.answers[effortID] = string(llm.EffortLow)
+		intercept := newSubagentInterceptor(t, server)
+		expected := agent.Interception{Model: testModels.Simple, Effort: llm.EffortLow}
+		// when
+		result := intercept(t.Context(), history, task)
+		// then
+		assert.Equal(t, expected, result)
+	})
+
+	t.Run("asks about the task, for the level and the effort only", func(t *testing.T) {
+		// given
+		server := newDecisionServer(t, noneOption)
+		intercept := newSubagentInterceptor(t, server)
+		expected := "<message>\nFind who calls config.Load\n</message>\n"
+		// when
+		intercept(t.Context(), history, task)
+		// then
+		requests := server.received(t)
+		require.Len(t, requests, 1)
+		assert.Equal(t, expected, requests[0].State)
+		assert.ElementsMatch(t, []string{levelID, effortID}, slices.Collect(maps.Keys(requests[0].Questions)))
+	})
+
+	t.Run("uses the standard model when the decision model fails", func(t *testing.T) {
+		// given
+		server := newDecisionServer(t, noneOption)
+		server.status = http.StatusBadRequest
+		intercept := newSubagentInterceptor(t, server)
+		expected := agent.Interception{Model: testModels.Standard}
+		// when
+		result := intercept(t.Context(), history, task)
+		// then
+		assert.Equal(t, expected, result)
+	})
+
+	t.Run("replaces off with low only for a model that must reason", func(t *testing.T) {
+		testCases := []struct {
+			name     string
+			level    string
+			effort   llm.Effort
+			expected llm.Effort
+		}{
+			{name: "off on a model that must reason", level: standardLevel, effort: llm.EffortOff, expected: llm.EffortLow},
+			{name: "off on another model", level: simpleLevel, effort: llm.EffortOff, expected: llm.EffortOff},
+			{name: "another effort on a model that must reason", level: standardLevel, effort: llm.EffortMax, expected: llm.EffortMax},
+		}
+
+		for _, testCase := range testCases {
+			t.Run(testCase.name, func(t *testing.T) {
+				// given
+				infos := windows{simple: 1_000_000, standard: 1_000_000, complex: 1_000_000}.infos()
+				infos[testModels.Standard].Capabilities.ReasoningRequired = true
+				server := newDecisionServer(t, noneOption)
+				server.answers[levelID] = testCase.level
+				server.answers[effortID] = string(testCase.effort)
+				intercept := SubagentInterceptor(newClassifier(t, server), testModels, infos)
+				// when
+				result := intercept(t.Context(), nil, "Find who calls config.Load")
+				// then
+				assert.Equal(t, testCase.expected, result.Effort)
+			})
+		}
+	})
+}

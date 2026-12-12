@@ -307,10 +307,10 @@ func TestRenderProfile(t *testing.T) {
 		assert.Equal(t, "/srv/wiki", result.KBPath)
 	})
 
-	t.Run("enables the explorer on the standard model and medium effort", func(t *testing.T) {
+	t.Run("enables the explorer", func(t *testing.T) {
 		// given
 		given := answers{instructions: testKind, provider: testProvider, models: testModels}
-		expected := config.Subagent{Model: testModel, Effort: llm.EffortMedium, Enabled: true}
+		expected := config.Subagent{Enabled: true}
 		// when
 		content, err := renderProfile(given)
 		// then
@@ -322,10 +322,10 @@ func TestRenderProfile(t *testing.T) {
 		assert.Equal(t, expected, result.Subagents.Explorer)
 	})
 
-	t.Run("enables the researcher on the standard model and medium effort when its tools were found", func(t *testing.T) {
+	t.Run("enables the researcher when its tools were found", func(t *testing.T) {
 		// given
 		given := answers{instructions: testKind, provider: testProvider, models: ollamaModels, researchTools: true}
-		expected := config.Subagent{Model: testOllamaModel, Effort: llm.EffortMedium, Enabled: true}
+		expected := config.Subagent{Enabled: true}
 		// when
 		content, err := renderProfile(given)
 		// then
@@ -340,7 +340,7 @@ func TestRenderProfile(t *testing.T) {
 	t.Run("writes the researcher disabled when its tools were not found", func(t *testing.T) {
 		// given
 		given := answers{instructions: testKind, provider: testProvider, models: ollamaModels}
-		expected := config.Subagent{Model: testOllamaModel, Effort: llm.EffortMedium, Enabled: false}
+		expected := config.Subagent{Enabled: false}
 		// when
 		content, err := renderProfile(given)
 		// then
@@ -352,10 +352,10 @@ func TestRenderProfile(t *testing.T) {
 		assert.Equal(t, expected, result.Subagents.Researcher)
 	})
 
-	t.Run("enables the reviewer on the standard model and medium effort", func(t *testing.T) {
+	t.Run("enables the reviewer", func(t *testing.T) {
 		// given
 		given := answers{instructions: testKind, provider: testProvider, models: ollamaModels}
-		expected := config.Subagent{Model: testOllamaModel, Effort: llm.EffortMedium, Enabled: true}
+		expected := config.Subagent{Enabled: true}
 		// when
 		content, err := renderProfile(given)
 		// then

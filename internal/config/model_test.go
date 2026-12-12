@@ -19,7 +19,7 @@ func profileWith(overrides ...string) string {
 		"mcps":         `{}`,
 		"mcps-on":      `[]`,
 		"classifier":   `{"provider": "ollama", "model": "` + testClassifierModel + `"}`,
-		"subagents":    `{"explorer": {"model": "` + testExplorerModel + `", "effort": "low", "enabled": true}, "reviewer": {"model": "` + testReviewerModel + `", "effort": "medium", "enabled": true}, "researcher": {"model": "` + testResearcherModel + `", "effort": "max", "enabled": true}}`,
+		"subagents":    `{"explorer": {"enabled": true}, "reviewer": {"enabled": true}, "researcher": {"enabled": true}}`,
 	}
 
 	for _, override := range overrides {
