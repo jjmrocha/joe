@@ -100,7 +100,7 @@ func TestBuildCommands(t *testing.T) {
 	t.Run("registers the session commands", func(t *testing.T) {
 		// given
 		request := &commandsRequest{}
-		expected := []string{"clear", "compact", "effort", "export"}
+		expected := []string{"clear", "compact", "export"}
 		// when
 		result := buildCommands(request)
 		// then

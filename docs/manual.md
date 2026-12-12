@@ -103,7 +103,6 @@ Usage: joe [profile] [-resume <id>] [-debug]
 | Command | Does |
 |---|---|
 | `/help` | List commands |
-| `/effort [level]` | Show or change reasoning effort |
 | `/clear` | Reset the conversation and start a new session |
 | `/compact` | Compact the context now |
 | `/export` | Save the session to `~/.config/joe/sessions/<id>.json`; exporting again updates the file |
@@ -153,11 +152,24 @@ Each file holds `session`, `sequence`, `agent`, `finished` (UTC), `repo`, `error
 
 ## The workflow
 
+### Model and effort
+
+In the same request as the skill, joe asks the decision model how hard the work is. The answer sets two things for the message:
+
+- The model: `simple`, `standard` or `complex`, from the profile's `llm.models`.
+- The effort: `off`, `low`, `medium` or `max`.
+
+The choice applies to that message only. When the decision model fails or takes longer than five seconds, joe answers the message on `standard` with medium effort. There is no command to set them. The line under each reply shows what joe used.
+
+A change of model costs more on that message, because the provider's cached conversation belongs to the previous model.
+
+The texts the decision model reads live in [`internal/routing/levels.go`](../internal/routing/levels.go).
+
 ### Routing
 
 Before each message reaches the model, joe asks the decision model (the profile's `classifier`) which entry skill fits it, and puts `/<skill>` in front of the message. The model loads that skill, announces it (`Loading <skill>`), then follows it. The decision model sees only the model's last reply and your new message. It picks no skill for a follow-up that continues the work in the last reply, for a concept explained, and for a rename, typo or comment-only edit. A precise request still goes through `brainstorm`: precision shortens it, never skips it.
 
-A message you start with `/<skill>` is sent as typed, without asking. When the decision model fails or takes longer than five seconds, the message goes through without a prefix, and the model carries on with the skill already in use. The screen always shows your message as you typed it; the prefix is in the conversation `/export` writes.
+A message you start with `/<skill>` is sent as typed, because you already chose the skill. When the decision model fails or takes longer than five seconds, the message goes through without a prefix, and the model carries on with the skill already in use. The screen always shows your message as you typed it; the prefix is in the conversation `/export` writes.
 
 | You want | Entry skill |
 |---|---|
@@ -363,7 +375,7 @@ Each profile is complete: joe runs exactly what the file says, with no merging a
 | `llm.provider` | `openrouter`, `ollama` or `anthropic` |
 | `llm.base-url` | Overrides the provider's endpoint |
 | `llm.api-key-env` | **Name** of the variable holding the key. Required except on Ollama |
-| `llm.models` | Three models: `simple`, `standard` and `complex`. All three are required, and two may be the same. joe runs on `standard` with medium effort, and checks at launch that the provider offers all three |
+| `llm.models` | Three models: `simple`, `standard` and `complex`. All three are required, and two may be the same. joe picks one for each message (see [Model and effort](#model-and-effort)), and checks at launch that the provider offers all three |
 | `skills` | Your extra skills by name, from `~/.config/joe/skills` |
 | `mcps` | MCP servers: `command` (required), `args`, `env` (variables inherited from joe), `timeout` in seconds (`0` or absent: 60) |
 | `mcps-on` | Servers started at launch; start others with `/mcp on <name>` |

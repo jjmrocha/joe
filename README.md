@@ -128,11 +128,12 @@ context spent, more precise edits, 40+ languages. Other repositories are read-on
 
 ### Profiles for every situation
 
-A profile is one JSON file holding the model, knowledge base, MCP servers and classifier.
+A profile is one JSON file holding the models, knowledge base, MCP servers and classifier.
 Keep one per situation: `joe work` with the company knowledge base and a frontier model,
 `joe local` on Ollama, with no cloud model. Bring OpenRouter, Anthropic or
-Ollama, and switch models mid-session. With Anthropic and OpenRouter, joe caches the prompt
-between calls, and the status line shows how much of it came from the cache.
+Ollama. You name three models, and joe picks one for each message, from how hard the work is.
+With Anthropic and OpenRouter, joe caches the prompt between calls, and the line under each
+reply shows how much of it came from the cache.
 
 joe also reads the `CLAUDE.md` or `AGENTS.md` files you already keep, and saves and resumes
 sessions.

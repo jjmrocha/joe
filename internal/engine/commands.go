@@ -46,7 +46,6 @@ func buildCommands(r *commandsRequest) []chat.Option {
 	return append(options,
 		chat.WithMCP(r.mcpManager),
 		chat.WithClearCommand(),
-		chat.WithEffortCommand(),
 		chat.WithCompactCommand(),
 		chat.WithSkills(r.skills),
 		chat.WithCommand(session.ExportCommand(r.agent, r.repoPath)),

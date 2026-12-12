@@ -11,10 +11,13 @@ import (
 	"github.com/jjmrocha/ai-toolkit/llm"
 	"github.com/jjmrocha/ai-toolkit/skills"
 	"github.com/jjmrocha/go-algo/fn"
+	"github.com/jjmrocha/joe/internal/config"
 )
 
 const (
-	questionID  = "skill"
+	skillID     = "skill"
+	levelID     = "level"
+	effortID    = "effort"
 	noneOption  = "none"
 	askTimeout  = 5 * time.Second
 	skillPrefix = "/"
@@ -25,27 +28,32 @@ type option struct {
 	description string
 }
 
-func Interceptor(classifier *decision.Decision, skillCollection *skills.Collection, userSkills []string, kbPath string) agent.Interceptor {
+func Interceptor(classifier *decision.Decision, skillCollection *skills.Collection, userSkills []string, kbPath string, models config.Models) agent.Interceptor {
 	withKB := kbPath != ""
 	options := buildOptions(skillCollection, userSkills, withKB)
-	question := decision.Choice{Instructions: instructions(withKB), Options: descriptions(options)}
+	skillQuestion := decision.Choice{Instructions: instructions(withKB), Options: descriptions(options)}
 
-	return func(ctx context.Context, history []llm.Message, userInput string) string {
-		if namesOption(userInput, options) {
-			return ""
-		}
-
+	return func(ctx context.Context, history []llm.Message, userInput string) agent.Interception {
 		state, fits := buildState(history, userInput)
 		if !fits {
-			return ""
+			return agent.Interception{}
 		}
 
-		skill, chosen := ask(ctx, classifier, state, question, options)
-		if !chosen {
-			return ""
+		questions := map[string]decision.Question{
+			levelID:  levelQuestion(models),
+			effortID: effortQuestion(),
+		}
+		if !namesOption(userInput, options) {
+			questions[skillID] = skillQuestion
 		}
 
-		return skillPrefix + skill + " " + userInput
+		answers := ask(ctx, classifier, state, questions)
+
+		return agent.Interception{
+			Text:   withSkill(options[selected(answers, skillID)].skill, userInput),
+			Model:  modelOf(selected(answers, levelID), models),
+			Effort: effortOf(selected(answers, effortID)),
+		}
 	}
 }
 
@@ -63,27 +71,31 @@ func namesOption(userInput string, options map[string]option) bool {
 	return fn.AnySeq(maps.Values(options), func(candidate option) bool { return candidate.skill == name })
 }
 
-func ask(ctx context.Context, classifier *decision.Decision, state string, question decision.Choice, options map[string]option) (string, bool) {
+func ask(ctx context.Context, classifier *decision.Decision, state string, questions map[string]decision.Question) map[string]decision.Answer {
 	askCtx, cancel := context.WithTimeout(ctx, askTimeout)
 	defer cancel()
 
-	resp, err := classifier.Ask(askCtx, decision.Request{
-		State:     state,
-		Questions: map[string]decision.Question{questionID: question},
-	})
+	resp, err := classifier.Ask(askCtx, decision.Request{State: state, Questions: questions})
 	if err != nil {
-		return "", false
+		return nil
 	}
 
-	answer, answered := resp.Answers[questionID].(decision.ChoiceAnswer)
+	return resp.Answers
+}
+
+func selected(answers map[string]decision.Answer, id string) string {
+	answer, answered := answers[id].(decision.ChoiceAnswer)
 	if !answered {
-		return "", false
+		return ""
 	}
 
-	chosen, known := options[answer.Selected]
-	if !known || chosen.skill == "" {
-		return "", false
+	return answer.Selected
+}
+
+func withSkill(skill, userInput string) string {
+	if skill == "" {
+		return ""
 	}
 
-	return chosen.skill, true
+	return skillPrefix + skill + " " + userInput
 }
