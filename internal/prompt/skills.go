@@ -50,7 +50,7 @@ call — a real tool call, never written out as text:
 - When a skill hands off — analyze-code to addressing-findings or to
   using-software-specialists, addressing-findings to using-software-specialists,
   guiding-manual-testing to using-software-specialists, brainstorm to
-  planning — load the skill it names.
+  using-software-specialists for its Project Planner — load the skill it names.
 - Apply each fix approved in addressing-findings through
   using-software-specialists' Implementation phase: coding-discipline,
   designing-top-down, test-driven-development, and designing-interfaces when an

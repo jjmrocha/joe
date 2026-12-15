@@ -6,12 +6,11 @@ The decision_yes_no, decision_choice and decision_score tools reach a
 classifier. At each checkpoint below, calling it is required.
 
 - At a checkpoint the classifier makes that one decision. The block replaces
-  the loaded skill's own rule for it; the rest of the skill still applies.
+  the loaded skill's own rule for it, and the decision tools' notes in
+  <tools>; the rest of the skill still applies.
 - Reading the answer: yes_probability of 0.5 or more is yes; selected is the
   choice, unless the checkpoint says otherwise.
-- Input: the smallest self-contained context that lets the classifier decide.
-  It sees nothing else — no files, no conversation. Never include secrets,
-  keys or tokens; redact them.
+- Never put secrets, keys or tokens in the input; redact them.
 - What a checkpoint names as input — source, a contract, an evidence line —
   goes in verbatim, labels included: copied from what you read in this
   session, never described, summarised or rebuilt from memory — read all of
@@ -142,11 +141,8 @@ Checkpoints:
    The answer replaces your own principles check; what that check found
    still guides the redesign.
 
-Outside these checkpoints you may call the classifier for any other judgement
-a labelled answer settles — a yes/no, a pick from named options, a rating on
-ordered levels. There the answer is advice, not a decision: weigh it against
-what you know, and say when you went against it. The input rules above still
-apply.
+Outside these checkpoints, the decision tools' notes in <tools> apply, and so
+do the input rules above.
 </classifier>
 `
 

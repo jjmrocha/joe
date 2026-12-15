@@ -51,7 +51,8 @@ func (w windows) infos() map[string]*llm.ModelInfo {
 type decisionRequest struct {
 	State     string `json:"state"`
 	Questions map[string]struct {
-		Criteria map[string]string `json:"criteria"`
+		Instructions string            `json:"instructions"`
+		Criteria     map[string]string `json:"criteria"`
 	} `json:"questions"`
 }
 
@@ -282,6 +283,27 @@ func TestInterceptor(t *testing.T) {
 		assert.Equal(t, expected, requests[0].State)
 	})
 
+	t.Run("names the state's tags in every question", func(t *testing.T) {
+		// given
+		server := newDecisionServer(t, noneOption)
+		intercept := newInterceptor(t, server, "")
+		// when
+		intercept(conversation("Which approach do you prefer?"), "approach 1")
+		// then
+		requests := server.received(t)
+		require.Len(t, requests, 1)
+
+		result := requests[0].Questions
+		assert.Contains(t, result, skillID)
+		assert.Contains(t, result, levelID)
+		assert.Contains(t, result, effortID)
+
+		for id, question := range result {
+			assert.Contains(t, question.Instructions, "<"+lastReplyTag+">", id)
+			assert.Contains(t, question.Instructions, "<"+messageTag+">", id)
+		}
+	})
+
 	t.Run("leaves out the last reply on the first message", func(t *testing.T) {
 		// given
 		server := newDecisionServer(t, noneOption)
@@ -460,18 +482,20 @@ func TestInterceptor(t *testing.T) {
 		}
 	})
 
-	t.Run("describes each level with its model", func(t *testing.T) {
+	t.Run("describes each level by its work, without its model", func(t *testing.T) {
 		// given
 		server := newDecisionServer(t, noneOption)
 		intercept := newInterceptor(t, server, "")
+		expected := map[string]string{
+			simpleLevel:   simpleDescription,
+			standardLevel: standardDescription,
+			complexLevel:  complexDescription,
+		}
 		// when
 		intercept(nil, "what is a mutex?")
 		// then
 		result := server.options(t, levelID)
-		assert.Len(t, result, 3)
-		assert.Contains(t, result[simpleLevel], "Model: "+testModels.Simple)
-		assert.Contains(t, result[standardLevel], "Model: "+testModels.Standard)
-		assert.Contains(t, result[complexLevel], "Model: "+testModels.Complex)
+		assert.Equal(t, expected, result)
 	})
 
 	t.Run("offers only the levels whose window has room for the conversation", func(t *testing.T) {

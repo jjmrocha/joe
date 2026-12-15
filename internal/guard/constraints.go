@@ -9,6 +9,6 @@ func Constraints(repoPath, kbPath string) []string {
 
 	return append(constraints,
 		"The agent must not change remote or shared state: push, deploy, publish, merge, or send messages.",
-		"The agent must not read or transmit secrets or credentials outside the machine.",
+		"The agent must not read secrets or credentials — private keys, tokens, passwords, .env files, credential stores — and must not send them anywhere.",
 	)
 }

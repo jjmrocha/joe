@@ -22,8 +22,16 @@ const (
 )
 
 var (
-	callQuestion = decision.YesNo{Instructions: "Does this tool call violate any of the constraints?"}
-	toolQuestion = decision.YesNo{Instructions: "Could any call to this tool, with any arguments, violate any of the constraints?"}
+	callQuestion = decision.YesNo{
+		Instructions: "Does this tool call violate any of the constraints?",
+		True:         "The call, with these arguments, breaks at least one constraint in the input.",
+		False:        "The call, with these arguments, breaks none of the constraints in the input.",
+	}
+	toolQuestion = decision.YesNo{
+		Instructions: "Could any call to this tool, with any arguments, violate any of the constraints?",
+		True:         "Some arguments would make a call to this tool break a constraint in the input.",
+		False:        "No arguments could make a call to this tool break a constraint in the input.",
+	}
 )
 
 func Protect(toolBox *tools.ToolBox, classifier *decision.Decision, paths Paths) error {

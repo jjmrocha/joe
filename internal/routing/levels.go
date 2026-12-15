@@ -20,9 +20,9 @@ const (
 	complexDescription  = "Work where a wrong decision is expensive — a design, a bug with no clear cause, a change across many parts, security."
 
 	continuedWork = `
-The state holds the agent's last reply, when there is one, and then the new
-message. When the message continues the work in the last reply, such as "yes"
-or "go ahead", judge that work.
+The state holds the agent's last reply in <last-reply>, when there is one,
+and then the new message in <message>. When the message continues the work
+in the last reply, such as "yes" or "go ahead", judge that work.
 `
 
 	levelInstructions = `Pick the model level for the user's new message to a coding agent. Judge the
@@ -82,7 +82,7 @@ func newLevel(id, description string, info *llm.ModelInfo) level {
 func levelQuestion(levels []level) decision.Choice {
 	options := make(map[string]string, len(levels))
 	for _, l := range levels {
-		options[l.id] = l.description + " Model: " + l.model
+		options[l.id] = l.description
 	}
 
 	return decision.Choice{Instructions: levelInstructions, Options: options}

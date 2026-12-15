@@ -21,6 +21,7 @@ func buildSystemInstructions(r Request) string {
 	builder.WriteString(buildLocations(r.RepoPath, r.KBPath))
 	builder.WriteString(buildBoundaries(r.RepoPath, r.KBPath))
 	builder.WriteString(buildGuard())
+	builder.WriteString(buildUntrusted())
 	builder.WriteString(toolblock.Render(r.ToolInstructions))
 	builder.WriteString(buildSkills())
 	builder.WriteString(buildKnowledgeBase(r.KBPath))

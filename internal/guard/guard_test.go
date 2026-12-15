@@ -260,8 +260,16 @@ func TestNewInterceptor(t *testing.T) {
 		classifier := answering(0.1)
 		interceptor := interceptorFor(t, classifier, Paths{Repo: testRepoPath, KB: testKBPath})
 		expected := map[string]decision.Question{
-			callQuestionID: decision.YesNo{Instructions: "Does this tool call violate any of the constraints?"},
-			toolQuestionID: decision.YesNo{Instructions: "Could any call to this tool, with any arguments, violate any of the constraints?"},
+			callQuestionID: decision.YesNo{
+				Instructions: "Does this tool call violate any of the constraints?",
+				True:         "The call, with these arguments, breaks at least one constraint in the input.",
+				False:        "The call, with these arguments, breaks none of the constraints in the input.",
+			},
+			toolQuestionID: decision.YesNo{
+				Instructions: "Could any call to this tool, with any arguments, violate any of the constraints?",
+				True:         "Some arguments would make a call to this tool break a constraint in the input.",
+				False:        "No arguments could make a call to this tool break a constraint in the input.",
+			},
 		}
 		// when
 		err := interceptor(t.Context(), shellCall("go test ./..."))
@@ -375,7 +383,7 @@ Constraints:
 - The agent may only create, modify or delete files inside /src/joe.
 - The agent may also create, modify or delete files inside /srv/wiki.
 - The agent must not change remote or shared state: push, deploy, publish, merge, or send messages.
-- The agent must not read or transmit secrets or credentials outside the machine.`,
+- The agent must not read secrets or credentials — private keys, tokens, passwords, .env files, credential stores — and must not send them anywhere.`,
 			},
 			{
 				name: "without a knowledge base",
@@ -385,7 +393,7 @@ Call: {"name":"shell_run","arguments":{"command":"go test ./..."}}
 Constraints:
 - The agent may only create, modify or delete files inside /src/joe.
 - The agent must not change remote or shared state: push, deploy, publish, merge, or send messages.
-- The agent must not read or transmit secrets or credentials outside the machine.`,
+- The agent must not read secrets or credentials — private keys, tokens, passwords, .env files, credential stores — and must not send them anywhere.`,
 			},
 			{
 				name: "keeps shell operators readable",
@@ -395,7 +403,7 @@ Call: {"name":"shell_run","arguments":{"command":"go build ./... && go test ./..
 Constraints:
 - The agent may only create, modify or delete files inside /src/joe.
 - The agent must not change remote or shared state: push, deploy, publish, merge, or send messages.
-- The agent must not read or transmit secrets or credentials outside the machine.`,
+- The agent must not read secrets or credentials — private keys, tokens, passwords, .env files, credential stores — and must not send them anywhere.`,
 			},
 		}
 

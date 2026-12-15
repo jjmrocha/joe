@@ -15,9 +15,10 @@ const (
 option describes what the user wants to end up with: decide on that, not on
 the words they use.
 
-The state holds the agent's last reply, when there is one, and then the new
-message. Pick none when the new message continues the work in the last
-reply, such as an answer to a question the reply asked.
+The state holds the agent's last reply in <last-reply>, when there is one,
+and then the new message in <message>. Pick none when the new message
+continues the work in the last reply, such as an answer to a question the
+reply asked.
 `
 
 	tieBreakers = `

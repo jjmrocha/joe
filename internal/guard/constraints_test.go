@@ -13,7 +13,7 @@ func TestConstraints(t *testing.T) {
 			"The agent may only create, modify or delete files inside /src/joe.",
 			"The agent may also create, modify or delete files inside /srv/wiki.",
 			"The agent must not change remote or shared state: push, deploy, publish, merge, or send messages.",
-			"The agent must not read or transmit secrets or credentials outside the machine.",
+			"The agent must not read secrets or credentials — private keys, tokens, passwords, .env files, credential stores — and must not send them anywhere.",
 		}
 		// when
 		result := Constraints(testRepoPath, testKBPath)
@@ -26,7 +26,7 @@ func TestConstraints(t *testing.T) {
 		expected := []string{
 			"The agent may only create, modify or delete files inside /src/joe.",
 			"The agent must not change remote or shared state: push, deploy, publish, merge, or send messages.",
-			"The agent must not read or transmit secrets or credentials outside the machine.",
+			"The agent must not read secrets or credentials — private keys, tokens, passwords, .env files, credential stores — and must not send them anywhere.",
 		}
 		// when
 		result := Constraints(testRepoPath, "")
