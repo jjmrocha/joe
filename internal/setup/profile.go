@@ -144,7 +144,7 @@ func askClassifier(in *bufio.Reader, out io.Writer, given *answers) error {
 		return err
 	}
 
-	if given.classifierProvider == decision.ProviderOllama {
+	if given.classifierProvider == decision.ProviderOllama || given.classifierProvider == decision.ProviderLlamaCpp {
 		return nil
 	}
 

@@ -341,6 +341,49 @@ func TestLoad(t *testing.T) {
 		assert.Equal(t, "qwen3", result.ClassifierConfig().Model)
 	})
 
+	t.Run("accepts a llamacpp classifier without an api key", func(t *testing.T) {
+		// given
+		dir := configDir(t)
+		content := profileWith(`"classifier": {"provider": "llamacpp", "model": "ggml-org/Kev-4B-GGUF:Q4_K_M"}`)
+		writeProfile(t, dir, "local", content)
+
+		t.Setenv(testKeyEnv, "sk-test")
+		// when
+		result, err := Load("local")
+		// then
+		require.NoError(t, err)
+		assert.Empty(t, result.ClassifierConfig().APIKey)
+		assert.Equal(t, "ggml-org/Kev-4B-GGUF:Q4_K_M", result.ClassifierConfig().Model)
+	})
+
+	t.Run("carries the api key of a llamacpp classifier", func(t *testing.T) {
+		// given
+		dir := configDir(t)
+		content := profileWith(`"classifier": {"provider": "llamacpp", "api-key-env": "` + testKeyEnv + `", "model": "ggml-org/Kev-4B-GGUF:Q4_K_M"}`)
+		writeProfile(t, dir, "local", content)
+
+		t.Setenv(testKeyEnv, "sk-test")
+		// when
+		result, err := Load("local")
+		// then
+		require.NoError(t, err)
+		assert.Equal(t, "sk-test", result.ClassifierConfig().APIKey)
+	})
+
+	t.Run("rejects a llamacpp classifier whose api key variable is empty", func(t *testing.T) {
+		// given
+		dir := configDir(t)
+		content := profileWith(`"llm": {"provider": "ollama", "models": `+testModels+`}`, `"classifier": {"provider": "llamacpp", "api-key-env": "`+testKeyEnv+`", "model": "ggml-org/Kev-4B-GGUF:Q4_K_M"}`)
+		writeProfile(t, dir, "local", content)
+
+		t.Setenv(testKeyEnv, "")
+		// when
+		_, err := Load("local")
+		// then
+		assert.ErrorIs(t, err, ErrMissingAPIKey)
+		assert.ErrorContains(t, err, "classifier:")
+	})
+
 	t.Run("rejects a profile without a classifier", func(t *testing.T) {
 		// given
 		dir := configDir(t)

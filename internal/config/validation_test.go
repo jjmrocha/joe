@@ -33,7 +33,7 @@ func TestProviders(t *testing.T) {
 func TestClassifierProviders(t *testing.T) {
 	t.Run("holds every classifier provider joe accepts", func(t *testing.T) {
 		// given
-		expected := []decision.Provider{decision.ProviderOllama, decision.ProviderOpenRouter}
+		expected := []decision.Provider{decision.ProviderLlamaCpp, decision.ProviderOllama, decision.ProviderOpenRouter}
 		// when
 		result := ClassifierProviders()
 		// then

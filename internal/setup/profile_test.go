@@ -127,7 +127,26 @@ func TestAskProfile(t *testing.T) {
 			classifierProvider: decision.ProviderOllama,
 			classifierModel:    testOllamaModel,
 		}, result)
-		assert.Contains(t, out.String(), "Classifier provider [ollama, openrouter]")
+		assert.Contains(t, out.String(), "Classifier provider [llamacpp, ollama, openrouter]")
+		assert.NotContains(t, out.String(), "classifier API key")
+	})
+
+	t.Run("skips the classifier key question for a llamacpp classifier", func(t *testing.T) {
+		// given
+		var out strings.Builder
+
+		in := bufio.NewReader(strings.NewReader("ollama\nqwen3\nqwen3\nqwen3\nagents\nno\nllamacpp\nggml-org/Kev-4B-GGUF:Q4_K_M\n"))
+		// when
+		result, err := askProfile(in, &out)
+		// then
+		require.NoError(t, err)
+		assert.Equal(t, answers{
+			instructions:       testKind,
+			provider:           testProvider,
+			models:             ollamaModels,
+			classifierProvider: decision.ProviderLlamaCpp,
+			classifierModel:    "ggml-org/Kev-4B-GGUF:Q4_K_M",
+		}, result)
 		assert.NotContains(t, out.String(), "classifier API key")
 	})
 
