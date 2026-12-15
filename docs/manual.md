@@ -161,7 +161,7 @@ In the same request as the skill, joe asks the decision model how hard the work 
 
 The choice applies to that message only. When the decision model fails or takes longer than five seconds, joe answers the message on `standard` with medium effort, or `off` if that model cannot reason.
 
-joe does not offer a model when the conversation already fills more than 60% of its context window. The model with the largest window is always offered. When only one model remains, joe uses it. When `standard` is not offered and the decision model fails, joe uses the model with the largest window.
+joe does not offer a model when the conversation already fills more than 60% of its context window. The model with the largest window is always offered. On Ollama, set `num_ctx` on each model. Without it, joe cannot see the window that Ollama really uses, and Ollama silently drops the oldest messages of a long conversation. When only one model remains, joe uses it. When `standard` is not offered and the decision model fails, joe uses the model with the largest window.
 
 The same choice is made for each task the main agent gives to a subagent, from the text of that task.
 

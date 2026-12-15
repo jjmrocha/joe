@@ -50,35 +50,21 @@ func (f fakeSource) Messages() []llm.Message {
 	return f.messages
 }
 
-type stream int
-
-const (
-	infoStream stream = iota
-	errorStream
-)
-
-type printed struct {
-	kind stream
-	text string
-}
-
 type fakeContext struct {
-	lines []printed
+	infos []string
 }
 
 func (f *fakeContext) Info(text string) {
-	f.lines = append(f.lines, printed{kind: infoStream, text: text})
-}
-
-func (f *fakeContext) Error(text string) {
-	f.lines = append(f.lines, printed{kind: errorStream, text: text})
+	f.infos = append(f.infos, text)
 }
 
 func (f *fakeContext) Clear() error {
 	return nil
 }
 
-func (f *fakeContext) Compact() {}
+func (f *fakeContext) Compact() error {
+	return nil
+}
 
 func (f *fakeContext) Context() context.Context {
 	return context.Background()
@@ -134,9 +120,10 @@ func runExport(t *testing.T, src Source) *fakeContext {
 	t.Helper()
 
 	ctx := &fakeContext{}
-	exportCmd{src: src, repoPath: "/work/repo", now: func() time.Time { return exportedAt }}.Run(ctx, "")
+	err := exportCmd{src: src, repoPath: "/work/repo", now: func() time.Time { return exportedAt }}.Run(ctx, "")
 
-	require.Len(t, ctx.lines, 1)
+	require.NoError(t, err)
+	require.Len(t, ctx.infos, 1)
 
 	return ctx
 }
@@ -179,8 +166,8 @@ func TestExportCommand(t *testing.T) {
 		// when
 		ctx := runExport(t, src)
 		// then
-		expected := []printed{{kind: infoStream, text: "Session " + src.id + " exported"}}
-		assert.Equal(t, expected, ctx.lines)
+		expected := []string{"Session " + src.id + " exported"}
+		assert.Equal(t, expected, ctx.infos)
 		assert.FileExists(t, filepath.Join(dir, src.id+".json"))
 	})
 
@@ -191,7 +178,7 @@ func TestExportCommand(t *testing.T) {
 		src.info = llm.ModelInfo{Provider: llm.ProviderOllama, Name: testModel}
 		src.effort = llm.EffortMedium
 		cmd := exportCmd{src: src, repoPath: debugRepo, now: func() time.Time { return exportedAt }}
-		cmd.Run(&fakeContext{}, "")
+		require.NoError(t, cmd.Run(&fakeContext{}, ""))
 		// when
 		result, _ := readSession(t, dir, src.id)
 		// then
@@ -320,13 +307,15 @@ func TestExportCommand(t *testing.T) {
 		src.messages = append(conversation(), llm.AssistantMessage{
 			ToolCalls: []llm.ToolCall{{ID: toolCallID, Name: findSymbol, Arguments: map[string]any{"unencodable": make(chan int)}}},
 		})
+		ctx := &fakeContext{}
 		// when
-		ctx := runExport(t, src)
+		runErr := ExportCommand(src, "/work/repo").Run(ctx, "")
 		// then
 		result, err := os.ReadFile(filepath.Join(dir, src.id+".json"))
 		require.NoError(t, err)
-		assert.Equal(t, errorStream, ctx.lines[0].kind)
-		assert.True(t, strings.HasPrefix(ctx.lines[0].text, "export: "), ctx.lines[0].text)
+		require.Error(t, runErr)
+		assert.True(t, strings.HasPrefix(runErr.Error(), "export: "), runErr.Error())
+		assert.Empty(t, ctx.infos)
 		assert.Equal(t, expected, result)
 		assert.Equal(t, []string{src.id + ".json"}, fileNames(t, dir))
 	})
@@ -336,9 +325,10 @@ func TestExportCommand(t *testing.T) {
 		dir := sessionsDir(t)
 		ctx := &fakeContext{}
 		// when
-		ExportCommand(fakeSource{}, "/work/repo").Run(ctx, "")
+		err := ExportCommand(fakeSource{}, "/work/repo").Run(ctx, "")
 		// then
-		assert.Equal(t, []printed{{kind: infoStream, text: "No session to export."}}, ctx.lines)
+		require.NoError(t, err)
+		assert.Equal(t, []string{"No session to export."}, ctx.infos)
 		assert.NoDirExists(t, dir)
 	})
 
@@ -349,10 +339,10 @@ func TestExportCommand(t *testing.T) {
 		require.NoError(t, os.WriteFile(dir, nil, 0o600))
 		ctx := &fakeContext{}
 		// when
-		ExportCommand(session(conversation()), "/work/repo").Run(ctx, "")
+		result := ExportCommand(session(conversation()), "/work/repo").Run(ctx, "")
 		// then
-		require.Len(t, ctx.lines, 1)
-		assert.Equal(t, errorStream, ctx.lines[0].kind)
-		assert.True(t, strings.HasPrefix(ctx.lines[0].text, "export: "), ctx.lines[0].text)
+		require.Error(t, result)
+		assert.True(t, strings.HasPrefix(result.Error(), "export: "), result.Error())
+		assert.Empty(t, ctx.infos)
 	})
 }

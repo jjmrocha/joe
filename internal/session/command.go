@@ -33,18 +33,19 @@ func (exportCmd) Help() string {
 	return "Export session"
 }
 
-func (c exportCmd) Run(ctx command.Context, _ string) {
+func (c exportCmd) Run(ctx command.Context, _ string) error {
 	msgs := c.src.Messages()
 	if len(msgs) == 0 {
 		ctx.Info("No session to export.")
-		return
+		return nil
 	}
 
 	tok, err := export(c.src, c.repoPath, msgs, c.now())
 	if err != nil {
-		ctx.Error(fmt.Sprintf("export: %v", err))
-		return
+		return fmt.Errorf("export: %w", err)
 	}
 
 	ctx.Info(fmt.Sprintf("Session %s exported", tok))
+
+	return nil
 }

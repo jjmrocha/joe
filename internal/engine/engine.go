@@ -34,7 +34,7 @@ func Run(ctx context.Context, cfg *config.Config, sessionID string, debug bool) 
 
 	models := cfg.LLM.Models
 
-	levelInfo, err := llmClient.ModelInfo(ctx, []string{models.Simple, models.Standard, models.Complex})
+	levelInfo, err := lookupLevels(ctx, llmClient, []string{models.Simple, models.Standard, models.Complex})
 	if err != nil {
 		return fmt.Errorf("model: %w", err)
 	}
@@ -147,6 +147,21 @@ func Run(ctx context.Context, cfg *config.Config, sessionID string, debug bool) 
 	waiting.Stop()
 
 	return ui.Run(ctx, chatAgent)
+}
+
+func lookupLevels(ctx context.Context, client *llm.LLM, models []string) (map[string]*llm.ModelInfo, error) {
+	infos := make(map[string]*llm.ModelInfo, len(models))
+
+	for _, model := range models {
+		info, err := client.ModelInfo(ctx, model)
+		if err != nil {
+			return nil, err
+		}
+
+		infos[model] = &info
+	}
+
+	return infos, nil
 }
 
 type workspace struct {
