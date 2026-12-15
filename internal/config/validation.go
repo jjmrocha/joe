@@ -16,7 +16,7 @@ import (
 var bareNamePattern = regexp.MustCompile(`^[a-zA-Z0-9_-]+$`)
 
 var (
-	providers           = sets.New(llm.ProviderOpenRouter, llm.ProviderOllama, llm.ProviderAnthropic)
+	providers           = sets.New(llm.ProviderOpenRouter, llm.ProviderOllama, llm.ProviderAnthropic, llm.ProviderLlamaCpp)
 	classifierProviders = sets.New(decision.ProviderOpenRouter, decision.ProviderOllama, decision.ProviderLlamaCpp)
 )
 
@@ -71,6 +71,10 @@ func validateLLM(cfg LLM) []error {
 	problems = append(problems, validateModels(cfg.Models)...)
 
 	if cfg.Provider == llm.ProviderOllama {
+		return problems
+	}
+
+	if cfg.Provider == llm.ProviderLlamaCpp && cfg.APIKeyEnv == "" {
 		return problems
 	}
 

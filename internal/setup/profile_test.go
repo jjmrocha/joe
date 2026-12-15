@@ -131,6 +131,29 @@ func TestAskProfile(t *testing.T) {
 		assert.NotContains(t, out.String(), "classifier API key")
 	})
 
+	t.Run("skips the key question for a llamacpp provider", func(t *testing.T) {
+		// given
+		var out strings.Builder
+
+		in := bufio.NewReader(strings.NewReader("llamacpp\nggml-org/LFM3-Omni-2B-GGUF:Q8_0\nggml-org/LFM3-Omni-2B-GGUF:Q8_0\nggml-org/Inkling-2-Mini-GGUF:IQ4_NL\nagents\nno\nollama\nqwen3\n"))
+		// when
+		result, err := askProfile(in, &out)
+		// then
+		require.NoError(t, err)
+		assert.Equal(t, answers{
+			instructions: testKind,
+			provider:     llm.ProviderLlamaCpp,
+			models: config.Models{
+				Simple:   "ggml-org/LFM3-Omni-2B-GGUF:Q8_0",
+				Standard: "ggml-org/LFM3-Omni-2B-GGUF:Q8_0",
+				Complex:  "ggml-org/Inkling-2-Mini-GGUF:IQ4_NL",
+			},
+			classifierProvider: decision.ProviderOllama,
+			classifierModel:    testOllamaModel,
+		}, result)
+		assert.NotContains(t, out.String(), "Name of the API key variable")
+	})
+
 	t.Run("skips the classifier key question for a llamacpp classifier", func(t *testing.T) {
 		// given
 		var out strings.Builder
@@ -187,7 +210,7 @@ func TestAskProfile(t *testing.T) {
 		_, err := askProfile(in, &out)
 		// then
 		require.NoError(t, err)
-		assert.Contains(t, out.String(), "anthropic, ollama, openrouter")
+		assert.Contains(t, out.String(), "anthropic, llamacpp, ollama, openrouter")
 		assert.Contains(t, out.String(), "agents, claude")
 		assert.Contains(t, out.String(), "yes, no")
 		assert.Contains(t, out.String(), "Classifier provider")

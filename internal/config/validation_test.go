@@ -11,7 +11,7 @@ import (
 func TestProviders(t *testing.T) {
 	t.Run("holds every provider joe accepts", func(t *testing.T) {
 		// given
-		expected := []llm.Provider{llm.ProviderAnthropic, llm.ProviderOllama, llm.ProviderOpenRouter}
+		expected := []llm.Provider{llm.ProviderAnthropic, llm.ProviderLlamaCpp, llm.ProviderOllama, llm.ProviderOpenRouter}
 		// when
 		result := Providers()
 		// then
@@ -22,7 +22,7 @@ func TestProviders(t *testing.T) {
 		// given
 		providers := Providers()
 		providers[0] = "bogus"
-		expected := []llm.Provider{llm.ProviderAnthropic, llm.ProviderOllama, llm.ProviderOpenRouter}
+		expected := []llm.Provider{llm.ProviderAnthropic, llm.ProviderLlamaCpp, llm.ProviderOllama, llm.ProviderOpenRouter}
 		// when
 		result := Providers()
 		// then

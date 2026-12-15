@@ -90,7 +90,7 @@ func askProfile(in *bufio.Reader, out io.Writer) (answers, error) {
 		return given, err
 	}
 
-	if given.provider != llm.ProviderOllama {
+	if given.provider != llm.ProviderOllama && given.provider != llm.ProviderLlamaCpp {
 		given.apiKeyEnv, err = askMatching(in, out, "Name of the API key variable", keyEnvPattern)
 		if err != nil {
 			return given, err

@@ -285,6 +285,47 @@ func TestLoad(t *testing.T) {
 		assert.Equal(t, "http://localhost:11434", result.LLMConfig().BaseURL)
 	})
 
+	t.Run("accepts llamacpp without an api key", func(t *testing.T) {
+		// given
+		dir := configDir(t)
+		content := profileWith(`"llm": {"provider": "llamacpp", "base-url": "http://localhost:9931", "models": ` + testModels + `}`)
+		writeProfile(t, dir, "local", content)
+		// when
+		result, err := Load("local")
+		// then
+		require.NoError(t, err)
+		assert.Empty(t, result.LLMConfig().APIKey)
+		assert.Equal(t, "http://localhost:9931", result.LLMConfig().BaseURL)
+	})
+
+	t.Run("carries the api key of a llamacpp provider", func(t *testing.T) {
+		// given
+		dir := configDir(t)
+		content := profileWith(`"llm": {"provider": "llamacpp", "api-key-env": "` + testKeyEnv + `", "models": ` + testModels + `}`)
+		writeProfile(t, dir, "local", content)
+
+		t.Setenv(testKeyEnv, "sk-test")
+		// when
+		result, err := Load("local")
+		// then
+		require.NoError(t, err)
+		assert.Equal(t, "sk-test", result.LLMConfig().APIKey)
+	})
+
+	t.Run("rejects a llamacpp provider whose api key variable is empty", func(t *testing.T) {
+		// given
+		dir := configDir(t)
+		content := profileWith(`"llm": {"provider": "llamacpp", "api-key-env": "` + testKeyEnv + `", "models": ` + testModels + `}`)
+		writeProfile(t, dir, "local", content)
+
+		t.Setenv(testKeyEnv, "")
+		// when
+		_, err := Load("local")
+		// then
+		assert.ErrorIs(t, err, ErrMissingAPIKey)
+		assert.NotContains(t, err.Error(), "classifier:")
+	})
+
 	t.Run("carries an absolute kb path", func(t *testing.T) {
 		// given
 		dir := configDir(t)

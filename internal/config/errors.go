@@ -5,7 +5,7 @@ import "errors"
 var (
 	ErrProfileNotFound           = errors.New("profile not found")
 	ErrInvalidProfileName        = errors.New("profile name is not a bare name")
-	ErrInvalidProvider           = errors.New("provider is not openrouter, ollama or anthropic")
+	ErrInvalidProvider           = errors.New("provider is not openrouter, ollama, anthropic or llamacpp")
 	ErrInvalidClassifierProvider = errors.New("classifier provider is not openrouter, ollama or llamacpp")
 	ErrInvalidSkillName          = errors.New("skill name is not a bare name")
 	ErrInvalidKBPath             = errors.New("kb-path is not absolute")
