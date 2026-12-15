@@ -51,12 +51,22 @@ type level struct {
 	efforts     []llm.Effort
 }
 
-func buildLevels(models config.Models, infos map[string]*llm.ModelInfo) []level {
-	return []level{
+type Levels struct {
+	levels []level
+}
+
+func NewLevels(models config.Models, infos map[string]*llm.ModelInfo) Levels {
+	return Levels{levels: []level{
 		newLevel(complexLevel, complexDescription, infos[models.Complex]),
 		newLevel(standardLevel, standardDescription, infos[models.Standard]),
 		newLevel(simpleLevel, simpleDescription, infos[models.Simple]),
-	}
+	}}
+}
+
+func (l Levels) Default() (model string, effort llm.Effort) {
+	standard := pickLevel(standardLevel, l.levels)
+
+	return standard.model, acceptedEffort(llm.EffortMedium, standard.efforts)
 }
 
 func newLevel(id, description string, info *llm.ModelInfo) level {
@@ -80,10 +90,6 @@ func levelQuestion(levels []level) decision.Choice {
 
 func effortQuestion() decision.Choice {
 	return decision.Choice{Instructions: effortInstructions, Options: effortDescriptions}
-}
-
-func DefaultEffort(info *llm.ModelInfo) llm.Effort {
-	return acceptedEffort(llm.EffortMedium, info.Capabilities.Efforts())
 }
 
 func effortOf(selected string, chosen level) llm.Effort {

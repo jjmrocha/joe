@@ -39,6 +39,9 @@ func Run(ctx context.Context, cfg *config.Config, sessionID string, debug bool) 
 		return fmt.Errorf("model: %w", err)
 	}
 
+	levels := routing.NewLevels(models, levelInfo)
+	defaultModel, defaultEffort := levels.Default()
+
 	classifier, err := decision.New(cfg.ClassifierConfig())
 	if err != nil {
 		return fmt.Errorf("classifier: %w", err)
@@ -89,10 +92,12 @@ func Run(ctx context.Context, cfg *config.Config, sessionID string, debug bool) 
 	team, err := subagents.Start(ctx, toolBox, subagents.Request{
 		Config:           cfg,
 		LLM:              llmClient,
+		Model:            defaultModel,
+		Effort:           defaultEffort,
 		RepoPath:         ws.repoPath,
 		UserInstructions: ws.repoInstructions,
 		Classifier:       classifier,
-		Interceptor:      routing.SubagentInterceptor(classifier, models, levelInfo),
+		Interceptor:      routing.SubagentInterceptor(classifier, levels),
 		Progress:         waiting,
 	})
 	if err != nil {
@@ -103,9 +108,9 @@ func Run(ctx context.Context, cfg *config.Config, sessionID string, debug bool) 
 
 	// Initialize the agent
 	codingAgent, err := agent.New(ctx, agent.Config{
-		Model:       models.Standard,
-		Effort:      routing.DefaultEffort(levelInfo[models.Standard]),
-		Interceptor: routing.Interceptor(classifier, ws.skills, cfg.Skills, cfg.KBPath, models, levelInfo),
+		Model:       defaultModel,
+		Effort:      defaultEffort,
+		Interceptor: routing.Interceptor(classifier, ws.skills, cfg.Skills, cfg.KBPath, levels),
 	}, llmClient)
 	if err != nil {
 		return fmt.Errorf("agent: %w", err)
@@ -123,14 +128,19 @@ func Run(ctx context.Context, cfg *config.Config, sessionID string, debug bool) 
 	}
 
 	// Initialize the chat
-	commands := buildCommands(&commandsRequest{
+	options := buildCommands(&commandsRequest{
 		kbPath:     cfg.KBPath,
 		repoPath:   ws.repoPath,
 		mcpManager: mcpManager,
 		skills:     ws.skills,
 		agent:      codingAgent,
 	})
-	chatAgent := chat.New("JOE", codingAgent, append(commands, team.ChatOption(), chat.WithStatusFormatter(statusFormatter(models, levelInfo)), chat.WithTelemetryFormatter(telemetryFormatter))...)
+	options = append(options,
+		team.ChatOption(),
+		chat.WithStatusFormatter(statusFormatter(models, levelInfo)),
+		chat.WithTelemetryFormatter(telemetryFormatter),
+	)
+	chatAgent := chat.New("JOE", codingAgent, options...)
 
 	// Build prompt
 	sysPrompt := buildPrompt(cfg, ws, append(mcpManager.Instructions(), toolPacks.Instructions()...))

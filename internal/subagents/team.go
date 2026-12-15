@@ -16,6 +16,7 @@ import (
 	"github.com/jjmrocha/go-algo/fn"
 	"github.com/jjmrocha/joe/internal/config"
 	"github.com/jjmrocha/joe/internal/instructions"
+	"github.com/jjmrocha/joe/internal/subagents/child"
 	"github.com/jjmrocha/joe/internal/subagents/explorer"
 	"github.com/jjmrocha/joe/internal/subagents/researcher"
 	"github.com/jjmrocha/joe/internal/subagents/reviewer"
@@ -47,6 +48,8 @@ type Progress interface {
 type Request struct {
 	Config           *config.Config
 	LLM              *llm.LLM
+	Model            string
+	Effort           llm.Effort
 	RepoPath         string
 	UserInstructions []instructions.Block
 	Classifier       *decision.Decision
@@ -90,47 +93,35 @@ func Start(ctx context.Context, toolBox *tools.ToolBox, r Request) (*Team, error
 
 func members(r Request) []member {
 	cfg := r.Config
+	env := child.Env{
+		LLM:         r.LLM,
+		Model:       r.Model,
+		Effort:      r.Effort,
+		Interceptor: r.Interceptor,
+		Classifier:  r.Classifier,
+		RepoPath:    r.RepoPath,
+	}
 
 	return []member{
 		{
 			name:    "explorer",
 			enabled: cfg.Subagents.Explorer.Enabled,
 			register: func(ctx context.Context, manager *subagent.Manager) (func(), error) {
-				return registerExplorer(ctx, manager, explorer.Request{
-					LLM:         r.LLM,
-					Model:       cfg.LLM.Models.Standard,
-					Interceptor: r.Interceptor,
-					RepoPath:    r.RepoPath,
-					KBPath:      cfg.KBPath,
-					Classifier:  r.Classifier,
-				})
+				return registerExplorer(ctx, manager, explorer.Request{Env: env, KBPath: cfg.KBPath})
 			},
 		},
 		{
 			name:    "reviewer",
 			enabled: cfg.Subagents.Reviewer.Enabled,
 			register: func(ctx context.Context, manager *subagent.Manager) (func(), error) {
-				return registerReviewer(ctx, manager, reviewer.Request{
-					LLM:              r.LLM,
-					Model:            cfg.LLM.Models.Standard,
-					Interceptor:      r.Interceptor,
-					RepoPath:         r.RepoPath,
-					UserInstructions: r.UserInstructions,
-					Classifier:       r.Classifier,
-				})
+				return registerReviewer(ctx, manager, reviewer.Request{Env: env, UserInstructions: r.UserInstructions})
 			},
 		},
 		{
 			name:    "researcher",
 			enabled: cfg.Subagents.Researcher.Enabled,
 			register: func(ctx context.Context, manager *subagent.Manager) (func(), error) {
-				return registerResearcher(ctx, manager, researcher.Request{
-					LLM:         r.LLM,
-					Model:       cfg.LLM.Models.Standard,
-					Interceptor: r.Interceptor,
-					RepoPath:    r.RepoPath,
-					Classifier:  r.Classifier,
-				})
+				return registerResearcher(ctx, manager, researcher.Request{Env: env})
 			},
 		},
 	}

@@ -32,7 +32,7 @@ func debugDir(t *testing.T) string {
 	return filepath.Join(base, "joe", "debug")
 }
 
-func newTestDebugger(t *testing.T, main SessionIDSource) subagent.Debugger {
+func newTestDebugger(t *testing.T, main IDSource) subagent.Debugger {
 	t.Helper()
 
 	result, err := newDebugger(debugRepo, main, func() time.Time { return finishedAt })

@@ -43,7 +43,7 @@ func ensureProfile(in io.Reader, out io.Writer) error {
 }
 
 func build(dir string, in io.Reader, out io.Writer) error {
-	if err := createConfigDir(dir); err != nil {
+	if err := os.MkdirAll(dir, 0o750); err != nil {
 		return err
 	}
 
@@ -56,10 +56,6 @@ func build(dir string, in io.Reader, out io.Writer) error {
 	}
 
 	return instructions.CreateAgentsFile(dir)
-}
-
-func createConfigDir(dir string) error {
-	return os.MkdirAll(dir, 0o750)
 }
 
 func ensureCodingSkills(ctx context.Context, out io.Writer) error {

@@ -1,16 +1,14 @@
 package prompt
 
 import (
-	"fmt"
 	"strings"
 
 	"github.com/jjmrocha/joe/internal/instructions"
 )
 
 const (
-	userInstructionsStartTag    = "<user-instructions>"
-	userInstructionsEndTag      = "</user-instructions>"
-	userInstructionsBlockEndTag = "</block>"
+	userInstructionsStartTag = "<user-instructions>"
+	userInstructionsEndTag   = "</user-instructions>"
 
 	userInstructionsPreamble = `
 The blocks below are the user's own standing instructions, in the order they are
@@ -42,14 +40,7 @@ func buildUserInstructions(blocks []instructions.Block) string {
 	builder.WriteString("\n")
 	builder.WriteString(userInstructionsPreamble)
 
-	for _, block := range blocks {
-		fmt.Fprintf(&builder, "<block file=%q>", block.Path)
-		builder.WriteString("\n")
-		builder.WriteString(block.Content)
-		builder.WriteString("\n")
-		builder.WriteString(userInstructionsBlockEndTag)
-		builder.WriteString("\n")
-	}
+	builder.WriteString(instructions.Render(blocks))
 
 	builder.WriteString(userInstructionsEndTag)
 	builder.WriteString("\n")

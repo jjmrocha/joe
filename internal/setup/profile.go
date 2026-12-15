@@ -182,38 +182,25 @@ func renderProfile(given answers) ([]byte, error) {
 
 func askChoice[T ~string](in *bufio.Reader, out io.Writer, question string, options []T) (T, error) {
 	names := strings.Join(fn.Map(options, func(option T) string { return string(option) }), ", ")
-	prompt := fmt.Sprintf("%s [%s]: ", question, names)
 
-	for {
-		answer, err := readAnswer(in, out, prompt)
-		if err != nil {
-			return "", err
-		}
-
+	return askUntilValid(in, out, fmt.Sprintf("%s [%s]: ", question, names), func(answer string) (T, error) {
 		if slices.Contains(options, T(answer)) {
 			return T(answer), nil
 		}
 
-		_, _ = fmt.Fprintf(out, "%q is not one of: %s\n", answer, names)
-	}
+		return "", fmt.Errorf("%q is not one of: %s", answer, names)
+	})
 }
 
 func askPath(in *bufio.Reader, out io.Writer, question string) (string, error) {
-	prompt := question + ": "
-
-	for {
-		answer, err := readAnswer(in, out, prompt)
-		if err != nil {
-			return "", err
-		}
-
+	return askUntilValid(in, out, question+": ", func(answer string) (string, error) {
 		path := expandHome(answer)
 		if filepath.IsAbs(path) && isDir(path) {
 			return path, nil
 		}
 
-		_, _ = fmt.Fprintf(out, "%q is not an existing folder\n", answer)
-	}
+		return "", fmt.Errorf("%q is not an existing folder", answer)
+	})
 }
 
 func expandHome(path string) string {
@@ -236,19 +223,29 @@ func isDir(path string) bool {
 }
 
 func askMatching(in *bufio.Reader, out io.Writer, question string, pattern *regexp.Regexp) (string, error) {
-	prompt := question + ": "
-
-	for {
-		answer, err := readAnswer(in, out, prompt)
-		if err != nil {
-			return "", err
-		}
-
+	return askUntilValid(in, out, question+": ", func(answer string) (string, error) {
 		if pattern.MatchString(answer) {
 			return answer, nil
 		}
 
-		_, _ = fmt.Fprintf(out, "%q is not a valid answer\n", answer)
+		return "", fmt.Errorf("%q is not a valid answer", answer)
+	})
+}
+
+func askUntilValid[T any](in *bufio.Reader, out io.Writer, prompt string, parse func(answer string) (T, error)) (T, error) {
+	for {
+		answer, err := readAnswer(in, out, prompt)
+		if err != nil {
+			var zero T
+			return zero, err
+		}
+
+		value, rejected := parse(answer)
+		if rejected == nil {
+			return value, nil
+		}
+
+		_, _ = fmt.Fprintln(out, rejected)
 	}
 }
 

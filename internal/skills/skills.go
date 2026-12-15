@@ -56,9 +56,7 @@ func Load(extra []string) (*toolkitskills.Collection, error) {
 		return nil, err
 	}
 
-	ownProblems := fn.Map(skillNames, func(skillName string) error {
-		return skillCollection.Add(filepath.Join(codingSkillsDir, skillName))
-	})
+	ownProblems := addFrom(skillCollection, codingSkillsDir, skillNames)
 
 	extraProblems := fn.Map(extra, func(skillName string) error {
 		if slices.Contains(skillNames, skillName) {
@@ -83,13 +81,17 @@ func LoadBuiltIn(names ...string) (*toolkitskills.Collection, error) {
 		return nil, err
 	}
 
-	problems := fn.Map(names, func(skillName string) error {
-		return skillCollection.Add(filepath.Join(codingSkillsDir, skillName))
-	})
+	problems := addFrom(skillCollection, codingSkillsDir, names)
 
 	if err := errors.Join(problems...); err != nil {
 		return nil, err
 	}
 
 	return skillCollection, nil
+}
+
+func addFrom(skillCollection *toolkitskills.Collection, dir string, names []string) []error {
+	return fn.Map(names, func(skillName string) error {
+		return skillCollection.Add(filepath.Join(dir, skillName))
+	})
 }

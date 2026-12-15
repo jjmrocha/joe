@@ -13,24 +13,24 @@ import (
 	"github.com/jjmrocha/joe/internal/config"
 )
 
-type SessionIDSource interface {
+type IDSource interface {
 	SessionID() string
 }
 
 type debugWriter struct {
 	dir      string
 	repoPath string
-	main     SessionIDSource
+	main     IDSource
 	now      func() time.Time
 	mu       sync.Mutex
 	last     map[string]int
 }
 
-func Debugger(repoPath string, main SessionIDSource) (subagent.Debugger, error) {
+func Debugger(repoPath string, main IDSource) (subagent.Debugger, error) {
 	return newDebugger(repoPath, main, time.Now)
 }
 
-func newDebugger(repoPath string, main SessionIDSource, now func() time.Time) (subagent.Debugger, error) {
+func newDebugger(repoPath string, main IDSource, now func() time.Time) (subagent.Debugger, error) {
 	dir, err := config.DebugDir()
 	if err != nil {
 		return nil, err

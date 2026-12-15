@@ -67,11 +67,16 @@ func newClassifier(t *testing.T) *decision.Decision {
 	return classifier
 }
 
+func newEnv(t *testing.T, client *llm.LLM) Env {
+	t.Helper()
+
+	return Env{LLM: client, Model: testModel, Effort: llm.EffortLow, Classifier: newClassifier(t), RepoPath: "/src/joe"}
+}
+
 func newSpec(pack *fakePack, prompts *[][]mcp.Instruction) Spec {
 	return Spec{
 		Name:        testName,
 		Description: testDescription,
-		Model:       testModel,
 		Guard:       guard.Paths{Repo: "/src/joe"},
 		OpenPacks: func(_ context.Context, _ *tools.ToolBox, toolPacks *toolpacks.Set) error {
 			return toolPacks.Add(pack, nil)
@@ -90,7 +95,7 @@ func TestRegister(t *testing.T) {
 		spec := newSpec(&fakePack{}, &[][]mcp.Instruction{})
 		expected := []subagent.Info{{Name: testName, Description: testDescription}}
 		// when
-		closeFn, err := Register(t.Context(), manager, newLLM(t, knownModel), newClassifier(t), spec)
+		closeFn, err := Register(t.Context(), manager, newEnv(t, newLLM(t, knownModel)), spec)
 		// then
 		require.NoError(t, err)
 		t.Cleanup(closeFn)
@@ -104,7 +109,7 @@ func TestRegister(t *testing.T) {
 		spec := newSpec(&fakePack{}, &result)
 		expected := [][]mcp.Instruction{{{Name: "fake", Text: "Use the fake tools."}}}
 		// when
-		closeFn, err := Register(t.Context(), subagent.NewManager(), newLLM(t, knownModel), newClassifier(t), spec)
+		closeFn, err := Register(t.Context(), subagent.NewManager(), newEnv(t, newLLM(t, knownModel)), spec)
 		// then
 		require.NoError(t, err)
 		t.Cleanup(closeFn)
@@ -115,7 +120,7 @@ func TestRegister(t *testing.T) {
 		// given
 		pack := &fakePack{}
 
-		closeFn, err := Register(t.Context(), subagent.NewManager(), newLLM(t, knownModel), newClassifier(t), newSpec(pack, &[][]mcp.Instruction{}))
+		closeFn, err := Register(t.Context(), subagent.NewManager(), newEnv(t, newLLM(t, knownModel)), newSpec(pack, &[][]mcp.Instruction{}))
 		require.NoError(t, err)
 		// when
 		closeFn()
@@ -129,7 +134,7 @@ func TestRegister(t *testing.T) {
 		spec := newSpec(pack, &[][]mcp.Instruction{})
 		spec.Name = ""
 		// when
-		_, err := Register(t.Context(), subagent.NewManager(), newLLM(t, knownModel), newClassifier(t), spec)
+		_, err := Register(t.Context(), subagent.NewManager(), newEnv(t, newLLM(t, knownModel)), spec)
 		// then
 		require.ErrorIs(t, err, subagent.ErrNoName)
 		assert.True(t, pack.closed)
@@ -142,7 +147,7 @@ func TestRegister(t *testing.T) {
 		spec := newSpec(&fakePack{}, &[][]mcp.Instruction{})
 		spec.OpenPacks = func(context.Context, *tools.ToolBox, *toolpacks.Set) error { return failure }
 		// when
-		_, err := Register(t.Context(), manager, newLLM(t, knownModel), newClassifier(t), spec)
+		_, err := Register(t.Context(), manager, newEnv(t, newLLM(t, knownModel)), spec)
 		// then
 		require.ErrorIs(t, err, failure)
 		assert.Empty(t, manager.Agents())
@@ -161,7 +166,7 @@ func TestRegister(t *testing.T) {
 		})
 		spec := newSpec(&fakePack{}, &[][]mcp.Instruction{})
 		// when
-		closeFn, err := Register(t.Context(), subagent.NewManager(), client, newClassifier(t), spec)
+		closeFn, err := Register(t.Context(), subagent.NewManager(), newEnv(t, client), spec)
 		// then
 		require.NoError(t, err)
 		t.Cleanup(closeFn)
@@ -175,7 +180,7 @@ func TestRegister(t *testing.T) {
 		})
 		spec := newSpec(&fakePack{}, &[][]mcp.Instruction{})
 		// when
-		_, err := Register(t.Context(), subagent.NewManager(), client, newClassifier(t), spec)
+		_, err := Register(t.Context(), subagent.NewManager(), newEnv(t, client), spec)
 		// then
 		require.ErrorIs(t, err, llm.ErrModelNotFound)
 		assert.Contains(t, err.Error(), "agent: ")
@@ -200,7 +205,7 @@ func TestRegister(t *testing.T) {
 				name:           "nothing picked",
 				interceptor:    func(context.Context, []llm.Message, string) agent.Interception { return agent.Interception{} },
 				expectedModel:  testModel,
-				expectedEffort: llm.EffortMedium,
+				expectedEffort: llm.EffortLow,
 			},
 		}
 
@@ -222,10 +227,10 @@ func TestRegister(t *testing.T) {
 
 				manager.SetDebugger(func(_ string, messages []llm.Message, _ error) { conversation = messages })
 
-				spec := newSpec(&fakePack{}, &[][]mcp.Instruction{})
-				spec.Interceptor = testCase.interceptor
+				env := newEnv(t, client)
+				env.Interceptor = testCase.interceptor
 
-				closeFn, err := Register(t.Context(), manager, client, newClassifier(t), spec)
+				closeFn, err := Register(t.Context(), manager, env, newSpec(&fakePack{}, &[][]mcp.Instruction{}))
 				require.NoError(t, err)
 				t.Cleanup(closeFn)
 				// when

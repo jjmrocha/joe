@@ -4,9 +4,6 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/jjmrocha/ai-toolkit/agent"
-	"github.com/jjmrocha/ai-toolkit/decision"
-	"github.com/jjmrocha/ai-toolkit/llm"
 	"github.com/jjmrocha/ai-toolkit/mcp"
 	"github.com/jjmrocha/ai-toolkit/packs"
 	"github.com/jjmrocha/ai-toolkit/subagent"
@@ -27,20 +24,14 @@ const (
 var codingTools = packs.CodingTools
 
 type Request struct {
-	LLM              *llm.LLM
-	Model            string
-	Interceptor      agent.Interceptor
-	RepoPath         string
+	child.Env
 	UserInstructions []instructions.Block
-	Classifier       *decision.Decision
 }
 
 func Register(ctx context.Context, manager *subagent.Manager, r Request) (func(), error) {
-	return child.Register(ctx, manager, r.LLM, r.Classifier, child.Spec{
+	return child.Register(ctx, manager, r.Env, child.Spec{
 		Name:        name,
 		Description: description,
-		Model:       r.Model,
-		Interceptor: r.Interceptor,
 		Skills:      []string{skills.AnalyzeCode, skills.UsingSoftwareSpecialists, skills.StyleChecker, skills.DesigningInterfaces},
 		Guard:       guard.Paths{Repo: r.RepoPath},
 		OpenPacks: func(ctx context.Context, toolBox *tools.ToolBox, toolPacks *toolpacks.Set) error {

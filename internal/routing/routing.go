@@ -11,7 +11,6 @@ import (
 	"github.com/jjmrocha/ai-toolkit/llm"
 	"github.com/jjmrocha/ai-toolkit/skills"
 	"github.com/jjmrocha/go-algo/fn"
-	"github.com/jjmrocha/joe/internal/config"
 )
 
 const (
@@ -28,36 +27,33 @@ type option struct {
 	description string
 }
 
-func Interceptor(classifier *decision.Decision, skillCollection *skills.Collection, userSkills []string, kbPath string, models config.Models, infos map[string]*llm.ModelInfo) agent.Interceptor {
+func Interceptor(classifier *decision.Decision, skillCollection *skills.Collection, userSkills []string, kbPath string, levels Levels) agent.Interceptor {
 	withKB := kbPath != ""
 	options := buildOptions(skillCollection, userSkills, withKB)
 	skillQuestion := decision.Choice{Instructions: instructions(withKB), Options: descriptions(options)}
-	levels := buildLevels(models, infos)
 
 	return func(ctx context.Context, history []llm.Message, userInput string) agent.Interception {
-		questions := make(map[string]decision.Question)
+		var question decision.Question
 		if !namesOption(userInput, options) {
-			questions[skillID] = skillQuestion
+			question = skillQuestion
 		}
 
-		interception, answers := decide(ctx, classifier, levels, questions, history, userInput)
+		interception, answers := decide(ctx, classifier, levels.levels, question, history, userInput)
 		interception.Text = withSkill(options[selected(answers, skillID)].skill, userInput)
 
 		return interception
 	}
 }
 
-func SubagentInterceptor(classifier *decision.Decision, models config.Models, infos map[string]*llm.ModelInfo) agent.Interceptor {
-	levels := buildLevels(models, infos)
-
+func SubagentInterceptor(classifier *decision.Decision, levels Levels) agent.Interceptor {
 	return func(ctx context.Context, history []llm.Message, task string) agent.Interception {
-		interception, _ := decide(ctx, classifier, levels, map[string]decision.Question{}, history, task)
+		interception, _ := decide(ctx, classifier, levels.levels, nil, history, task)
 
 		return interception
 	}
 }
 
-func decide(ctx context.Context, classifier *decision.Decision, levels []level, questions map[string]decision.Question, history []llm.Message, userInput string) (agent.Interception, map[string]decision.Answer) {
+func decide(ctx context.Context, classifier *decision.Decision, levels []level, skillQuestion decision.Question, history []llm.Message, userInput string) (agent.Interception, map[string]decision.Answer) {
 	fitting := fittingLevels(levels, conversationTokens(history))
 
 	state, fits := buildState(history, userInput)
@@ -65,7 +61,11 @@ func decide(ctx context.Context, classifier *decision.Decision, levels []level, 
 		return interceptionFor(nil, fitting), nil
 	}
 
-	questions[effortID] = effortQuestion()
+	questions := map[string]decision.Question{effortID: effortQuestion()}
+	if skillQuestion != nil {
+		questions[skillID] = skillQuestion
+	}
+
 	if len(fitting) > 1 {
 		questions[levelID] = levelQuestion(fitting)
 	}

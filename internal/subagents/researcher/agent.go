@@ -4,9 +4,6 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/jjmrocha/ai-toolkit/agent"
-	"github.com/jjmrocha/ai-toolkit/decision"
-	"github.com/jjmrocha/ai-toolkit/llm"
 	"github.com/jjmrocha/ai-toolkit/mcp"
 	"github.com/jjmrocha/ai-toolkit/packs"
 	"github.com/jjmrocha/ai-toolkit/subagent"
@@ -28,19 +25,13 @@ var (
 )
 
 type Request struct {
-	LLM         *llm.LLM
-	Model       string
-	Interceptor agent.Interceptor
-	RepoPath    string
-	Classifier  *decision.Decision
+	child.Env
 }
 
 func Register(ctx context.Context, manager *subagent.Manager, r Request) (func(), error) {
-	return child.Register(ctx, manager, r.LLM, r.Classifier, child.Spec{
+	return child.Register(ctx, manager, r.Env, child.Spec{
 		Name:        name,
 		Description: description,
-		Model:       r.Model,
-		Interceptor: r.Interceptor,
 		Guard:       guard.Paths{Repo: r.RepoPath},
 		OpenPacks:   openPacks,
 		Prompt: func(toolInstructions []mcp.Instruction) string {

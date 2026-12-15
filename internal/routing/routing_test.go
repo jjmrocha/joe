@@ -157,7 +157,7 @@ func newInterceptor(t *testing.T, server *decisionServer, kbPath string) func(hi
 func newInterceptorWithWindows(t *testing.T, server *decisionServer, kbPath string, sizes windows) func(history []llm.Message, userInput string) agent.Interception {
 	t.Helper()
 
-	intercept := Interceptor(newClassifier(t, server), newSkillCollection(t), []string{testUserSkill}, kbPath, testModels, sizes.infos())
+	intercept := Interceptor(newClassifier(t, server), newSkillCollection(t), []string{testUserSkill}, kbPath, NewLevels(testModels, sizes.infos()))
 
 	return func(history []llm.Message, userInput string) agent.Interception {
 		return intercept(t.Context(), history, userInput)
@@ -600,7 +600,7 @@ func TestSubagentInterceptor(t *testing.T) {
 	newSubagentInterceptor := func(t *testing.T, server *decisionServer) agent.Interceptor {
 		t.Helper()
 
-		return SubagentInterceptor(newClassifier(t, server), testModels, windows{simple: 1_000_000, standard: 1_000_000, complex: 1_000_000}.infos())
+		return SubagentInterceptor(newClassifier(t, server), NewLevels(testModels, windows{simple: 1_000_000, standard: 1_000_000, complex: 1_000_000}.infos()))
 	}
 	history := []llm.Message{llm.SystemMessage{Content: testPrompt}}
 	task := "Find who calls config.Load"
@@ -668,7 +668,7 @@ func TestSubagentInterceptor(t *testing.T) {
 				infos[testModels.Standard].Capabilities = testCase.capabilities
 				server := newDecisionServer(t, noneOption)
 				server.answers[effortID] = testCase.picked
-				intercept := SubagentInterceptor(newClassifier(t, server), testModels, infos)
+				intercept := SubagentInterceptor(newClassifier(t, server), NewLevels(testModels, infos))
 				// when
 				result := intercept(t.Context(), nil, "Find who calls config.Load")
 				// then
@@ -683,7 +683,7 @@ func TestSubagentInterceptor(t *testing.T) {
 		infos[testModels.Standard].Capabilities = llm.Capabilities{}
 		server := newDecisionServer(t, noneOption)
 		server.status = http.StatusBadRequest
-		intercept := SubagentInterceptor(newClassifier(t, server), testModels, infos)
+		intercept := SubagentInterceptor(newClassifier(t, server), NewLevels(testModels, infos))
 		expected := agent.Interception{Model: testModels.Standard, Effort: llm.EffortOff}
 		// when
 		result := intercept(t.Context(), nil, "Find who calls config.Load")

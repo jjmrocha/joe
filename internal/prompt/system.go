@@ -2,6 +2,8 @@ package prompt
 
 import (
 	"strings"
+
+	"github.com/jjmrocha/joe/internal/toolblock"
 )
 
 const (
@@ -19,7 +21,7 @@ func buildSystemInstructions(r Request) string {
 	builder.WriteString(buildLocations(r.RepoPath, r.KBPath))
 	builder.WriteString(buildBoundaries(r.RepoPath, r.KBPath))
 	builder.WriteString(buildGuard())
-	builder.WriteString(buildTools(r.ToolInstructions))
+	builder.WriteString(toolblock.Render(r.ToolInstructions))
 	builder.WriteString(buildSkills())
 	builder.WriteString(buildKnowledgeBase(r.KBPath))
 

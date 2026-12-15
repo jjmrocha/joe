@@ -16,18 +16,25 @@ import (
 	"github.com/jjmrocha/joe/internal/toolpacks"
 )
 
+type Env struct {
+	LLM         *llm.LLM
+	Model       string
+	Effort      llm.Effort
+	Interceptor agent.Interceptor
+	Classifier  *decision.Decision
+	RepoPath    string
+}
+
 type Spec struct {
 	Name        string
 	Description string
-	Model       string
-	Interceptor agent.Interceptor
 	Skills      []string
 	Guard       guard.Paths
 	OpenPacks   func(ctx context.Context, toolBox *tools.ToolBox, toolPacks *toolpacks.Set) error
 	Prompt      func(toolInstructions []mcp.Instruction) string
 }
 
-func Register(ctx context.Context, manager *subagent.Manager, llmClient *llm.LLM, classifier *decision.Decision, spec Spec) (closeFn func(), err error) {
+func Register(ctx context.Context, manager *subagent.Manager, env Env, spec Spec) (closeFn func(), err error) {
 	// Initialize the skills collection
 	skillCollection, err := loadSkills(spec.Skills)
 	if err != nil {
@@ -37,7 +44,7 @@ func Register(ctx context.Context, manager *subagent.Manager, llmClient *llm.LLM
 	// Initialize the toolbox
 	toolBox := tools.NewToolBox()
 
-	if err = guard.Protect(toolBox, classifier, spec.Guard); err != nil {
+	if err = guard.Protect(toolBox, env.Classifier, spec.Guard); err != nil {
 		return nil, fmt.Errorf("guard: %w", err)
 	}
 
@@ -55,7 +62,7 @@ func Register(ctx context.Context, manager *subagent.Manager, llmClient *llm.LLM
 	}
 
 	// Initialize the agent
-	childAgent, err := agent.New(ctx, agent.Config{Model: spec.Model, Effort: llm.EffortMedium, Interceptor: spec.Interceptor}, llmClient)
+	childAgent, err := agent.New(ctx, agent.Config{Model: env.Model, Effort: env.Effort, Interceptor: env.Interceptor}, env.LLM)
 	if err != nil {
 		return nil, fmt.Errorf("agent: %w", err)
 	}

@@ -2,6 +2,8 @@ package prompt
 
 import (
 	"strings"
+
+	"github.com/jjmrocha/joe/internal/toolblock"
 )
 
 const (
@@ -16,7 +18,7 @@ func buildInstructions(r Request) string {
 	builder.WriteString(instructionsStartTag)
 	builder.WriteString("\n")
 
-	builder.WriteString(buildTools(r.ToolInstructions))
+	builder.WriteString(toolblock.Render(r.ToolInstructions))
 	builder.WriteString(buildResearch())
 	builder.WriteString(buildAnswer())
 

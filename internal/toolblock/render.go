@@ -1,4 +1,4 @@
-package prompt
+package toolblock
 
 import (
 	"fmt"
@@ -14,18 +14,18 @@ const (
 	toolInstructionsEndTag = "</tool-instructions>"
 )
 
-func buildTools(toolInstructions []mcp.Instruction) string {
+func Render(instructions []mcp.Instruction) string {
 	var builder strings.Builder
 
 	builder.WriteString("\n")
 	builder.WriteString(toolsStartTag)
 	builder.WriteString("\n")
 
-	instructions := slices.SortedFunc(slices.Values(toolInstructions), func(a, b mcp.Instruction) int {
+	sorted := slices.SortedFunc(slices.Values(instructions), func(a, b mcp.Instruction) int {
 		return strings.Compare(a.Name, b.Name)
 	})
 
-	for _, instruction := range instructions {
+	for _, instruction := range sorted {
 		fmt.Fprintf(&builder, "<tool-instructions name=%q>", instruction.Name)
 		builder.WriteString("\n")
 		builder.WriteString(instruction.Text)
