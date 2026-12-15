@@ -23,7 +23,8 @@ For engineers who already use coding agents. For what joe is and why, see the [R
 |---|---|
 | `git` | Finding the repository root; cloning the skills on first run |
 | `uvx` on `PATH` ([uv](https://github.com/astral-sh/uv)) | Starts Serena, which serves the coding tools. **joe will not start without it** |
-| An API key | [OpenRouter](https://openrouter.ai) or [Anthropic](https://console.anthropic.com); none for a local Ollama |
+| An API key | [OpenRouter](https://openrouter.ai) or [Anthropic](https://console.anthropic.com); none for a local Ollama or llama.cpp server |
+| A running [llama.cpp](https://github.com/ggml-org/llama.cpp) server | Only for a profile that names `llamacpp`. Start it yourself. joe looks for it at `http://localhost:9931` unless `base-url` says otherwise |
 
 ### Install
 
@@ -37,7 +38,7 @@ To build from source instead (Go 1.27+), run `make build` in a clone of the repo
 With no `default.json`, the first run asks:
 
 ```
-Provider [anthropic, ollama, openrouter]: openrouter
+Provider [anthropic, llamacpp, ollama, openrouter]: openrouter
 Simple model: z-ai/glm-5.3-flash
 Standard model: z-ai/glm-5.3-flash
 Complex model: z-ai/glm-5.3
@@ -47,17 +48,17 @@ Instructions [agents, claude]: claude
 Knowledge base [yes, no]: yes
 Knowledge base folder: /Users/you/Documents/LLM_WIKI
 
-Classifier provider [ollama, openrouter]: openrouter
+Classifier provider [llamacpp, ollama, openrouter]: openrouter
 Classifier model name: typesafe/jev-1.13
 Name of the classifier API key variable: OPEN_ROUTER_KEY
 ```
 
 | Question | Decides |
 |---|---|
-| Provider, Simple, Standard and Complex model, API key variable | The three models joe talks to, from the cheapest to the most capable. Two may be the same model. The key question is skipped on Ollama |
+| Provider, Simple, Standard and Complex model, API key variable | The three models joe talks to, from the cheapest to the most capable. Two may be the same model. The key question is skipped on Ollama and llama.cpp |
 | Instructions | Which instruction files joe reads ([Your own instructions](#your-own-instructions)). Pick `claude` if you keep a `~/.claude/CLAUDE.md` |
 | Knowledge base | Whether joe gets the `kbase_*` tools. The folder must exist; joe asks until it does. `~` is expanded and the full path stored |
-| Classifier provider, model name, API key variable | The model behind the guard and the `decision_*` tools. It is required. It runs on OpenRouter (JEV or an equivalent model) or on a local Ollama server. The key question is skipped on Ollama |
+| Classifier provider, model name, API key variable | The model behind the guard and the `decision_*` tools. It is required. It runs on OpenRouter (JEV or an equivalent model), on a local Ollama server or on a llama.cpp server. The key question is skipped on Ollama and llama.cpp |
 
 The folder question appears only after `yes`. Setup turns on the subagents (the researcher only when its tools are installed), registers two MCP servers (both off) and clones the skills:
 
@@ -161,7 +162,7 @@ In the same request as the skill, joe asks the decision model how hard the work 
 
 The choice applies to that message only. When the decision model fails or takes longer than five seconds, joe answers the message on `standard` with medium effort, or `off` if that model cannot reason.
 
-joe does not offer a model when the conversation already fills more than 60% of its context window. The model with the largest window is always offered. On Ollama, set `num_ctx` on each model. Without it, joe cannot see the window that Ollama really uses, and Ollama silently drops the oldest messages of a long conversation. When only one model remains, joe uses it. When `standard` is not offered and the decision model fails, joe uses the model with the largest window.
+joe does not offer a model when the conversation already fills more than 60% of its context window. The model with the largest window is always offered. On Ollama, set `num_ctx` on each model. Without it, joe cannot see the window that Ollama really uses, and Ollama silently drops the oldest messages of a long conversation. On llama.cpp, joe sees the window that the server uses, so no setting is needed. At launch, joe makes the llama.cpp server load each model, so the first start can take a while. When only one model remains, joe uses it. When `standard` is not offered and the decision model fails, joe uses the model with the largest window.
 
 The same choice is made for each task the main agent gives to a subagent, from the text of that task.
 
@@ -260,10 +261,11 @@ With `kb-path` set, joe gets seven tools confined to that folder: `kbase_read`, 
 
 ## Second opinion and guard
 
-Both use the profile's `classifier`, which is required: a classification model, different from the model that writes code. It writes no text; it answers a typed question (yes/no, a choice, a score) with a probability. joe reaches it through OpenRouter's decisions API or a local Ollama server.
+Both use the profile's `classifier`, which is required: a classification model, different from the model that writes code. It writes no text; it answers a typed question (yes/no, a choice, a score) with a probability. joe reaches it through OpenRouter's decisions API, a local Ollama server or a llama.cpp server.
 
 - On OpenRouter, any decision model OpenRouter serves works; today that is TypeSafe's [Jev](https://openrouter.ai/blog/insights/what-is-jev/) (`typesafe/jev-1.13`). The default model listing leaves them out; list them with `GET https://openrouter.ai/api/v1/models?output_modalities=decisions`.
 - On Ollama, use an Ollama decision model, such as `nimble`. Ollama must be version 0.35 or later, and needs no API key. joe uses `http://localhost:11434` unless `classifier.base-url` says otherwise.
+- On llama.cpp, use a decision model, such as `ggml-org/Kev-4B-GGUF:Q4_K_M`. joe uses `http://localhost:9931` unless `classifier.base-url` says otherwise.
 
 ### Second opinion
 
@@ -378,17 +380,17 @@ Each profile is complete: joe runs exactly what the file says, with no merging a
 |---|---|
 | `instructions` | `claude` or `agents`: which instruction files joe reads |
 | `kb-path` | Absolute path to the knowledge base. Omit for none |
-| `llm.provider` | `openrouter`, `ollama` or `anthropic` |
+| `llm.provider` | `openrouter`, `ollama`, `anthropic` or `llamacpp` |
 | `llm.base-url` | Overrides the provider's endpoint |
-| `llm.api-key-env` | **Name** of the variable holding the key. Required except on Ollama |
+| `llm.api-key-env` | **Name** of the variable holding the key. Required on OpenRouter and Anthropic. Not used on Ollama. Optional on llama.cpp: set it only when the server was started with `--api-key` |
 | `llm.models` | Three models: `simple`, `standard` and `complex`. All three are required, and two may be the same. joe picks one for each message (see [Model and effort](#model-and-effort)), and checks at launch that the provider offers all three |
 | `skills` | Your extra skills by name, from `~/.config/joe/skills` |
 | `mcps` | MCP servers: `command` (required), `args`, `env` (variables inherited from joe), `timeout` in seconds (`0` or absent: 60) |
 | `mcps-on` | Servers started at launch; start others with `/mcp on <name>` |
 | `classifier` | Model behind the guard and `decision_*`. Required |
-| `classifier.provider` | `openrouter` or `ollama` |
+| `classifier.provider` | `openrouter`, `ollama` or `llamacpp` |
 | `classifier.base-url` | Overrides the provider's endpoint |
-| `classifier.api-key-env` | Name of the variable holding the key. Required except on Ollama |
+| `classifier.api-key-env` | Name of the variable holding the key. Required on OpenRouter. Not used on Ollama. Optional on llama.cpp: set it only when the server was started with `--api-key` |
 | `classifier.model` | Classification model, e.g. `typesafe/jev-1.13` |
 | `subagents` | One entry per subagent: `explorer`, `reviewer` and `researcher`. A missing entry, or a missing section, leaves that subagent out |
 | `subagents.<name>.enabled` | `true` registers the subagent; `false` or absent leaves it out |
@@ -414,8 +416,8 @@ joe validates the whole profile before the session opens and lists every fault a
 | `profile not found` | `joe <name>` with no `<name>.json` | Create it; only `default.json` is written for you |
 | `profile name is not a bare name` | Name has characters other than letters, digits, `-`, `_` | Rename the profile |
 | `api key variable is not set` | `api-key-env` names an empty variable | `export` it, or point `api-key-env` at the one you use |
-| `provider is not openrouter, ollama or anthropic` | Unknown `llm.provider` | Use one of the three |
-| `classifier provider is not openrouter or ollama` | Any other `classifier.provider` | Use one of the two |
+| `provider is not openrouter, ollama, anthropic or llamacpp` | Unknown `llm.provider` | Use one of the four |
+| `classifier provider is not openrouter, ollama or llamacpp` | Any other `classifier.provider` | Use one of the three |
 | `model is not set` | Empty `llm.models.<level>` or `classifier.model` | Set it |
 | `json: unknown field "model"` or `"effort"` | An old profile: `llm.model`, `llm.effort` and a `models` list, or a `model` or `effort` in a `subagents` entry | Replace the `llm` ones with the `models` object above. Delete the `subagents` ones |
 | `mcps-on names a server that is not registered` | `mcps-on` lists a name missing from `mcps` | Add the server to `mcps` or remove the name |

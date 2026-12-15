@@ -130,8 +130,8 @@ context spent, more precise edits, 40+ languages. Other repositories are read-on
 
 A profile is one JSON file holding the models, knowledge base, MCP servers and classifier.
 Keep one per situation: `joe work` with the company knowledge base and a frontier model,
-`joe local` on Ollama, with no cloud model. Bring OpenRouter, Anthropic or
-Ollama. You name three models, and joe picks one for each message, from how hard the work is.
+`joe local` on Ollama or llama.cpp, with no cloud model. Bring OpenRouter, Anthropic, Ollama or
+llama.cpp. You name three models, and joe picks one for each message, from how hard the work is.
 With Anthropic and OpenRouter, joe caches the prompt between calls, and the line under each
 reply shows how much of it came from the cache.
 
@@ -161,7 +161,7 @@ sessions.
 ## Quickstart
 
 You need `git`, [uv](https://github.com/astral-sh/uv) (`uvx` on `PATH`) and an API key,
-unless you use a local Ollama.
+unless you use a local Ollama or llama.cpp server.
 
 Download the archive for your system from [Releases](https://github.com/jjmrocha/joe/releases)
 and put `joe` on your `PATH`.
