@@ -81,9 +81,8 @@ func Run(ctx context.Context, cfg *config.Config, sessionID string, debug bool) 
 	waiting.SetText("Starting the coding tools for the main agent…")
 
 	if err = addMainAgentTools(ctx, &toolPacks, toolBox, &mainToolsRequest{
-		repoPath:   ws.repoPath,
-		kbPath:     cfg.KBPath,
-		classifier: classifier,
+		repoPath: ws.repoPath,
+		kbPath:   cfg.KBPath,
 	}); err != nil {
 		return err
 	}
@@ -242,9 +241,8 @@ func restoreSession(sessionID, repoPath string) ([]llm.Message, error) {
 }
 
 type mainToolsRequest struct {
-	repoPath   string
-	kbPath     string
-	classifier *decision.Decision
+	repoPath string
+	kbPath   string
 }
 
 func addMainAgentTools(ctx context.Context, toolPacks *toolpacks.Set, toolBox *tools.ToolBox, r *mainToolsRequest) error {
@@ -268,10 +266,6 @@ func addMainAgentTools(ctx context.Context, toolPacks *toolpacks.Set, toolBox *t
 		if err := toolPacks.Add(packs.FileTools(toolBox, packs.FileConfig{Path: r.kbPath, ToolPrefix: toolpacks.KBToolPrefix})); err != nil {
 			return fmt.Errorf("knowledge-base tools: %w", err)
 		}
-	}
-
-	if err := toolPacks.Add(packs.DecisionTools(toolBox, r.classifier)); err != nil {
-		return fmt.Errorf("decision tools: %w", err)
 	}
 
 	return nil

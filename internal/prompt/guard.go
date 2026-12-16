@@ -14,7 +14,7 @@ rules in <boundaries> before it runs, and one that breaks them is refused with
 
 When a call is refused, it is the change that was judged out of bounds — not
 the tool. Do not re-attempt the same change through another tool, and do not
-argue with the refusal: it is joe's gate, not the classifier's advice. Stop,
+argue with the refusal: it is joe's gate. Stop,
 tell the user what was refused and why, and let them decide.
 </guard>
 `

@@ -103,22 +103,20 @@ one owns a piece of data and who consumes an event before it changes anything. P
 `brainstorm` are saved there too, so work picks up where it left off. Code stays the
 truth: a page that disagrees with the code is reported, not trusted.
 
-### A second opinion from a different kind of model
+### A different kind of model makes the routine decisions
 
-The model writing your code doesn't grade its own work. At three critical calls joe asks a
-classification model instead: one that writes no text, but answers a typed question
-(yes/no, pick one, a score) with a probability. joe uses TypeSafe's
+The model writing your code doesn't make the routine decisions. joe asks a classification
+model instead: one that writes no text, but answers a typed question (yes/no, pick one, a
+score) with a probability. joe uses TypeSafe's
 [Jev](https://openrouter.ai/blog/insights/what-is-jev/), the first model of this kind,
-through OpenRouter. Its verdict is binding unless a named fact contradicts it.
+through OpenRouter.
 
-- After a test goes green: does this function need more refactoring?
-- In a review: how severe is each finding?
-- Before a new interface is built: how deep is it?
+- Before each message: which skill fits it, and which model and effort it needs.
+- Before each tool call: does it break one of three rules? Files change only in your
+  repository and knowledge base, nothing remote changes, and no secret leaves the machine.
 
-The same model checks each tool call against three rules before it runs: files change only
-in your repository and knowledge base, nothing remote changes, and no secret leaves the
-machine. It is a second line of defence, not a sandbox: if the classifier fails or is slow,
-the call runs.
+The tool-call check is a second line of defence, not a sandbox: if the classifier fails or
+is slow, the call runs.
 
 ### Code by symbol, not by file
 

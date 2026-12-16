@@ -6,7 +6,7 @@ For engineers who already use coding agents. For what joe is and why, see the [R
 - [Everyday use](#everyday-use)
 - [The workflow](#the-workflow)
 - [Knowledge base](#knowledge-base)
-- [Second opinion and guard](#second-opinion-and-guard)
+- [Classifier and guard](#classifier-and-guard)
 - [Code access](#code-access)
 - [Your own instructions](#your-own-instructions)
 - [Profiles and configuration](#profiles-and-configuration)
@@ -58,7 +58,7 @@ Name of the classifier API key variable: OPEN_ROUTER_KEY
 | Provider, Simple, Standard and Complex model, API key variable | The three models joe talks to, from the cheapest to the most capable. Two may be the same model. The key question is skipped on Ollama and llama.cpp |
 | Instructions | Which instruction files joe reads ([Your own instructions](#your-own-instructions)). Pick `claude` if you keep a `~/.claude/CLAUDE.md` |
 | Knowledge base | Whether joe gets the `kbase_*` tools. The folder must exist; joe asks until it does. `~` is expanded and the full path stored |
-| Classifier provider, model name, API key variable | The model behind the guard and the `decision_*` tools. It is required. It runs on OpenRouter (JEV or an equivalent model), on a local Ollama server or on a llama.cpp server. The key question is skipped on Ollama and llama.cpp |
+| Classifier provider, model name, API key variable | The model behind the guard and the choice of skill, model and effort for each message. It is required. It runs on OpenRouter (JEV or an equivalent model), on a local Ollama server or on a llama.cpp server. The key question is skipped on Ollama and llama.cpp |
 
 The folder question appears only after `yes`. Setup turns on the subagents (the researcher only when its tools are installed), registers two MCP servers (both off) and clones the skills:
 
@@ -259,25 +259,13 @@ With `kb-path` set, joe gets seven tools confined to that folder: `kbase_read`, 
 
 ---
 
-## Second opinion and guard
+## Classifier and guard
 
-Both use the profile's `classifier`, which is required: a classification model, different from the model that writes code. It writes no text; it answers a typed question (yes/no, a choice, a score) with a probability. joe reaches it through OpenRouter's decisions API, a local Ollama server or a llama.cpp server.
+The guard uses the profile's `classifier`. joe also uses it to choose the skill, the model and the effort for each message (see [Routing](#routing) and [Model and effort](#model-and-effort)). The classifier is required. It is a classification model, different from the model that writes code. It writes no text; it answers a typed question (yes/no, a choice, a score) with a probability. joe reaches it through OpenRouter's decisions API, a local Ollama server or a llama.cpp server.
 
 - On OpenRouter, any decision model OpenRouter serves works; today that is TypeSafe's [Jev](https://openrouter.ai/blog/insights/what-is-jev/) (`typesafe/jev-1.13`). The default model listing leaves them out; list them with `GET https://openrouter.ai/api/v1/models?output_modalities=decisions`.
 - On Ollama, use an Ollama decision model, such as `nimble`. Ollama must be version 0.35 or later, and needs no API key. joe uses `http://localhost:11434` unless `classifier.base-url` says otherwise.
 - On llama.cpp, use a decision model, such as `ggml-org/Kev-4B-GGUF:Q4_K_M`. joe uses `http://localhost:9931` unless `classifier.base-url` says otherwise.
-
-### Second opinion
-
-joe gets three tools backed by the classifier: `decision_yes_no`, `decision_choice`, `decision_score`. Its prompt makes three calls required and binding:
-
-| When | Call | Asks |
-|---|---|---|
-| `test-driven-development` REFACTOR, per function changed in GREEN | `decision_yes_no`, repeated | Would a senior engineer refactor this function further? |
-| `analyze-code`, per surviving finding | `decision_choice` | Severity, from the skill's scale. The classifier also gets the plan, ADR or `nolint` line that accepts the behaviour, when one exists |
-| `designing-interfaces`, after the contract | `decision_choice`, repeated | Is this interface design sound? |
-
-joe overrides a verdict only on a named contradicting fact, and reports overrides and failures. Each call is billed.
 
 ### Guard
 
@@ -387,7 +375,7 @@ Each profile is complete: joe runs exactly what the file says, with no merging a
 | `skills` | Your extra skills by name, from `~/.config/joe/skills` |
 | `mcps` | MCP servers: `command` (required), `args`, `env` (variables inherited from joe), `timeout` in seconds (`0` or absent: 60) |
 | `mcps-on` | Servers started at launch; start others with `/mcp on <name>` |
-| `classifier` | Model behind the guard and `decision_*`. Required |
+| `classifier` | Model behind the guard and the choice of skill, model and effort for each message. Required |
 | `classifier.provider` | `openrouter`, `ollama` or `llamacpp` |
 | `classifier.base-url` | Overrides the provider's endpoint |
 | `classifier.api-key-env` | Name of the variable holding the key. Required on OpenRouter. Not used on Ollama. Optional on llama.cpp: set it only when the server was started with `--api-key` |

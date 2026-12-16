@@ -30,7 +30,6 @@ func buildSystemInstructions(r Request) string {
 		builder.WriteString(buildSubagents(r))
 	}
 
-	builder.WriteString(buildClassifier())
 	builder.WriteString(buildOtherRepositories())
 	builder.WriteString(buildContradictions())
 	builder.WriteString(buildWorkingWithUser())
