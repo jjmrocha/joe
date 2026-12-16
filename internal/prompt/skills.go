@@ -19,8 +19,8 @@ skipped skill.
 
 	nonEntrySkills = `
 ## Skills that are not entry points
-coding-discipline, designing-interfaces, designing-top-down and
-test-driven-development are never entry skills. The entry skills load them at the step that needs them.
+coding-discipline, designing-interfaces and designing-top-down are never entry
+skills. The entry skills load them at the step that needs them.
 A message that names one of them is still routed; load the named one at its step.
 
 Descriptions in <available-skills> say when a step inside another skill
@@ -50,11 +50,11 @@ call — a real tool call, never written out as text:
 - When a skill hands off — analyze-code to addressing-findings or to
   using-software-specialists, addressing-findings to using-software-specialists,
   guiding-manual-testing to using-software-specialists, brainstorm to
-  using-software-specialists for its Project Planner — load the skill it names.
+  using-software-specialists for the sub-task in progress — load the skill it names.
 - Apply each fix approved in addressing-findings through
   using-software-specialists' Implementation phase: coding-discipline,
-  designing-top-down, test-driven-development, and designing-interfaces when an
-  interface changes.
+  designing-top-down, designing-interfaces when an interface changes, and
+  writing-unit-tests once the code works.
 - Load a skill only when its text is not already in this conversation — a
   /<skill-name> message for a skill already loaded means following that copy,
   not loading it again.

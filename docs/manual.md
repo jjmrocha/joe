@@ -66,7 +66,7 @@ The folder question appears only after `yes`. Setup turns on the subagents (the 
 ~/.config/joe/
 ├── default.json    your profile
 ├── AGENTS.md       empty, for instructions: agents
-├── coding-skills/  git clone of coding-skills at the version joe pins (v0.5.0)
+├── coding-skills/  git clone of coding-skills at the version joe pins (v0.6.0)
 └── skills/         empty, for your own skills
 ```
 
@@ -204,18 +204,17 @@ Loaded by the entry skills at the step that needs them, never as entry points.
 | `coding-discipline` | Before any diff: names six LLM failure modes and their counters |
 | `designing-interfaces` | Before a new or widened interface: a contract (what, where, interface, use); sent back if it breaks one of ten interface principles |
 | `designing-top-down` | During implementation: the top function first, as real code calling stubs, then each stub in turn |
-| `test-driven-development` | During implementation: red, green, refactor |
-| `writing-unit-tests` | By TDD, or as an entry for tests only |
+| `writing-unit-tests` | By `using-software-specialists` once the code works, by `analyze-code` to review the tests a change adds, or as an entry for tests only |
 | `style-checker` | As the style lens of `analyze-code` |
 | `knowledge-base` | By `brainstorm`, `research`, `using-software-specialists` and `analyze-code` when `kb-path` is set |
 
 ### Your own skills
 
-List extra skills by name in the profile's `skills`; joe loads each from `~/.config/joe/skills/<name>/SKILL.md`. A name colliding with one of joe's thirteen is rejected. Each of your skills is one more option for the decision model, described by its own `description`.
+List extra skills by name in the profile's `skills`; joe loads each from `~/.config/joe/skills/<name>/SKILL.md`. A name colliding with one of joe's twelve is rejected. Each of your skills is one more option for the decision model, described by its own `description`.
 
 ### Updating the skills
 
-joe loads its thirteen skills from `~/.config/joe/coding-skills/<name>/SKILL.md`, a clone of coding-skills at the version this joe pins (`v0.5.0`). At startup joe checks which version the clone is on. When it is another version, as after upgrading joe, joe fetches the pinned version and checks it out once. Starting joe right after an upgrade therefore needs the network. A failed update stops joe with `update skills: …`, and the clone stays where it was.
+joe loads its twelve skills from `~/.config/joe/coding-skills/<name>/SKILL.md`, a clone of coding-skills at the version this joe pins (`v0.6.0`). At startup joe checks which version the clone is on. When it is another version, as after upgrading joe, joe fetches the pinned version and checks it out once. Starting joe right after an upgrade therefore needs the network. A failed update stops joe with `update skills: …`, and the clone stays where it was.
 
 Do not `git pull` the clone: joe moves it back to its pinned version at the next start. Your local edits are kept, unless the pinned version changes the same files; then the update stops with git's message.
 
@@ -398,7 +397,7 @@ joe validates the whole profile before the session opens and lists every fault a
 | Message | Cause | Fix |
 |---|---|---|
 | `skill folder not found: …` | A skill is missing from `coding-skills/`, or an extra from `skills/` | Delete `coding-skills/` so joe clones its pinned version again. All missing ones are listed |
-| `skill is one of joe's own` | `skills` names one of joe's thirteen | Remove it from `skills` |
+| `skill is one of joe's own` | `skills` names one of joe's twelve | Remove it from `skills` |
 | `clone skills: …` | First-run clone failed; git's message is above it | Check network and `git`, run joe again. Only the clone is retried |
 | `update skills: …` | Moving `coding-skills/` to joe's pinned version failed; git's message is above it | Offline after an upgrade: connect and start again. Your edits block the checkout: commit or discard them, or delete `coding-skills/` to re-clone |
 | `profile not found` | `joe <name>` with no `<name>.json` | Create it; only `default.json` is written for you |

@@ -82,7 +82,7 @@ flowchart TD
 |---|---|
 | `research` | Answers questions about your code by reading it, and cites the lines. Never from memory |
 | `brainstorm` | Asks one question at a time and agrees a design with you before any code. The design becomes a saved plan; large work is split and built one part at a time |
-| `using-software-specialists` | Builds the plan the way a team would: an architect's, security engineer's and tester's view where each applies, tests written first, every new interface checked for depth |
+| `using-software-specialists` | Builds the plan the way a team would: an architect's, security engineer's and tester's view where each applies, tests written once the code works, every new interface checked for depth |
 | `analyze-code` | Reviews the change from five angles, double-checks each finding, and reports. It never fixes |
 | `addressing-findings` | Goes through the findings one at a time and recommends a fix for each. Nothing changes until you decide |
 | `guiding-manual-testing` | Walks you through testing on a real environment, one step at a time: you run it, joe reads the result |

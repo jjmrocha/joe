@@ -117,6 +117,7 @@ func TestBuild(t *testing.T) {
 		// then
 		assert.Contains(t, result, "Do not run its workflow")
 		assert.Contains(t, result, "Security lens — exclusions and precedents")
+		assert.Contains(t, result, "| Quality | also read analyze-code's readability.md with skill_load_file")
 	})
 
 	t.Run("renders each tool's instructions under its name, in name order", func(t *testing.T) {

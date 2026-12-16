@@ -22,7 +22,6 @@ const (
 	KnowledgeBase            = "knowledge-base"
 	Research                 = "research"
 	StyleChecker             = "style-checker"
-	TestDrivenDevelopment    = "test-driven-development"
 	UsingSoftwareSpecialists = "using-software-specialists"
 	WritingUnitTests         = "writing-unit-tests"
 )
@@ -38,7 +37,6 @@ var skillNames = []string{
 	KnowledgeBase,
 	Research,
 	StyleChecker,
-	TestDrivenDevelopment,
 	UsingSoftwareSpecialists,
 	WritingUnitTests,
 }

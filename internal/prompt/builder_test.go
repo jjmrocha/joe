@@ -127,7 +127,7 @@ func TestBuild(t *testing.T) {
 		// when
 		result := Build(request)
 		// then
-		assert.Contains(t, result, "brainstorm to\n  using-software-specialists for its Project Planner — load the skill it names.")
+		assert.Contains(t, result, "brainstorm to\n  using-software-specialists for the sub-task in progress — load the skill it names.")
 		assert.NotContains(t, result, "brainstorm to\n  planning")
 	})
 
@@ -226,7 +226,7 @@ func TestBuild(t *testing.T) {
 		// when
 		result := Build(request)
 		// then
-		assert.NotContains(t, result, "In analyze-code's step 7")
+		assert.NotContains(t, result, "In analyze-code's step 8")
 	})
 
 	t.Run("asks for fewer things said, in complete sentences", func(t *testing.T) {
