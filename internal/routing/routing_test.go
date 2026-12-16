@@ -39,7 +39,7 @@ type windows struct {
 }
 
 func (w windows) infos() map[string]*llm.ModelInfo {
-	capabilities := llm.Capabilities{Reasoning: true}
+	capabilities := llm.Capabilities{Efforts: []llm.Effort{llm.EffortOff, llm.EffortLow, llm.EffortMedium, llm.EffortMax}}
 
 	return map[string]*llm.ModelInfo{
 		testModels.Simple:   {Name: testModels.Simple, ContextSize: w.simple, Capabilities: capabilities},
@@ -669,8 +669,8 @@ func TestSubagentInterceptor(t *testing.T) {
 	})
 
 	t.Run("uses an effort the chosen model accepts", func(t *testing.T) {
-		canReason := llm.Capabilities{Reasoning: true}
-		mustReason := llm.Capabilities{Reasoning: true, ReasoningRequired: true}
+		canReason := llm.Capabilities{Efforts: []llm.Effort{llm.EffortOff, llm.EffortLow, llm.EffortMedium, llm.EffortMax}}
+		mustReason := llm.Capabilities{Efforts: []llm.Effort{llm.EffortLow, llm.EffortMedium, llm.EffortMax}}
 		testCases := []struct {
 			name         string
 			capabilities llm.Capabilities
@@ -680,9 +680,9 @@ func TestSubagentInterceptor(t *testing.T) {
 			{name: "off on a model that can reason", capabilities: canReason, picked: "off", expected: llm.EffortOff},
 			{name: "off on a model that must reason", capabilities: mustReason, picked: "off", expected: llm.EffortLow},
 			{name: "max on a model that must reason", capabilities: mustReason, picked: "max", expected: llm.EffortMax},
-			{name: "max on a model that cannot reason", capabilities: llm.Capabilities{}, picked: "max", expected: llm.EffortOff},
+			{name: "max on a model that cannot reason", capabilities: llm.Capabilities{Efforts: []llm.Effort{llm.EffortOff}}, picked: "max", expected: llm.EffortOff},
 			{name: "no usable answer on a model that can reason", capabilities: canReason, picked: "extreme", expected: llm.EffortMedium},
-			{name: "no usable answer on a model that cannot reason", capabilities: llm.Capabilities{}, picked: "extreme", expected: llm.EffortOff},
+			{name: "no usable answer on a model that cannot reason", capabilities: llm.Capabilities{Efforts: []llm.Effort{llm.EffortOff}}, picked: "extreme", expected: llm.EffortOff},
 		}
 
 		for _, testCase := range testCases {
@@ -704,7 +704,7 @@ func TestSubagentInterceptor(t *testing.T) {
 	t.Run("falls back to off when the decision model fails and the model cannot reason", func(t *testing.T) {
 		// given
 		infos := windows{simple: 1_000_000, standard: 1_000_000, complex: 1_000_000}.infos()
-		infos[testModels.Standard].Capabilities = llm.Capabilities{}
+		infos[testModels.Standard].Capabilities = llm.Capabilities{Efforts: []llm.Effort{llm.EffortOff}}
 		server := newDecisionServer(t, noneOption)
 		server.status = http.StatusBadRequest
 		intercept := SubagentInterceptor(newClassifier(t, server), NewLevels(testModels, infos))

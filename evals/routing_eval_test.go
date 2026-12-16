@@ -52,7 +52,7 @@ func newInterceptor(t *testing.T, cfg *config.Config) agent.Interceptor {
 	infos := map[string]*llm.ModelInfo{}
 
 	for _, model := range []string{models.Simple, models.Standard, models.Complex} {
-		infos[model] = &llm.ModelInfo{Name: model, ContextSize: 1_000_000, Capabilities: llm.Capabilities{Reasoning: true}}
+		infos[model] = &llm.ModelInfo{Name: model, ContextSize: 1_000_000, Capabilities: llm.Capabilities{Efforts: []llm.Effort{llm.EffortOff, llm.EffortLow, llm.EffortMedium, llm.EffortMax}}}
 	}
 
 	return routing.Interceptor(classifier, skillCollection, cfg.Skills, cfg.KBPath, routing.NewLevels(models, infos))

@@ -75,7 +75,7 @@ func newLevel(id, description string, info *llm.ModelInfo) level {
 		description: description,
 		model:       info.Name,
 		window:      info.ContextSize,
-		efforts:     info.Capabilities.Efforts(),
+		efforts:     info.Capabilities.Efforts,
 	}
 }
 
