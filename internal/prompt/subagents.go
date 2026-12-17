@@ -19,29 +19,30 @@ Give it the work that reads much more than it keeps:
 Read the code yourself when you already know the file or the symbol, or when
 you are about to change the code you are reading.
 
-In analyze-code's step 8, send each candidate to its own explorer task, all in
-the same turn. A task holds the claim, the reference step 8 names for it, and
-the three verdicts with step 8's definitions and its "Plausible by default"
-and "No reference, no verdict" rules, copied word for word. Leave out why the
-finder believed it.
+When analyze-code verifies its candidates,
+send each candidate to its own explorer task, all in the same turn. A task
+holds the claim, its reference, and the skill's three verdicts with its
+"Plausible by default" and "No reference, no verdict" rules, copied word for
+word. Leave out why the finder believed it.
 `
 
 const reviewerParagraph = `
 The reviewer audits code through one lens and changes nothing. It loads the
-lens's specialist itself. In analyze-code's step 5, send all five lenses to
-it, one task per lens, in the same turn: name the lens and the files in scope,
-and for a diff, paste its hunks — the reviewer cannot run git or read files
-outside the repository. Do not apply a lens yourself. It returns candidate
-findings in analyze-code's format; step 8 verifies them as usual.
+lens's specialist itself. When analyze-code applies its lenses, send one
+reviewer task per lens, all in the same turn, and do not apply a lens yourself.
+Name the lens and the files in scope, and for a diff, paste its hunks —
+the reviewer cannot run git or read files outside the repository. It returns
+candidate findings in analyze-code's format.
 `
 
 const researcherParagraph = `
 The researcher answers questions about the world outside this code base:
 library and framework documentation, best practice, "is X true?". It searches
-the web and current library documentation, and you cannot. With the researcher
-on, a step that needs a web search goes to it. Send only what the question
-needs: no secrets, and no private code beyond the lines the question is about.
-For a question about a dependency, include its version from the module file.
+the web and current library documentation, and you cannot. A step that needs a
+web search goes to it. Send only what the question needs: no private code
+beyond the lines the question is about.
+For a question about a dependency, include its version from the file that pins
+it, such as go.mod or package.json.
 `
 
 const subagentsRules = `
@@ -55,6 +56,10 @@ const subagentsRules = `
 `
 
 func buildSubagents(r Request) string {
+	if !r.WithExplorer && !r.WithReviewer && !r.WithResearcher {
+		return ""
+	}
+
 	var builder strings.Builder
 
 	builder.WriteString(subagentsIntro)

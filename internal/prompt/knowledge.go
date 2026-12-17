@@ -6,13 +6,11 @@ The knowledge base is a folder of Markdown outside every repository, at the
 kb_path in <locations>. The tools whose names start with kbase_ reach it and
 nothing else.
 
-- The repository is Serena's. Never reach for a kbase_ tool to read or change
-  code.
 - Read and search the knowledge base with the kbase_ tools only — not with
   Serena's tools, and not with grep, cat or find through shell_run.
-- Load the knowledge-base skill before reading or writing the knowledge base. It
-  owns the layout, the page format and the rule that a delete needs the user's
-  approval.
+- Load the knowledge-base skill before you first read or write the knowledge
+  base, even when no skill step names it. It owns the layout, the page format
+  and the rule that a delete needs the user's approval.
 - A skill step written "if kb_path is configured" applies: it is configured.
   Take it — the knowledge base is read before the work starts, not only written
   after it ends.

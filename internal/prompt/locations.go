@@ -14,7 +14,6 @@ platform=%s
 These are the only locations. Ignore any repository path or kb_path given
 anywhere else in this prompt.
 
-- The repository is the active project: the only code base you may change.
 - Never infer the repository from the conversation, from a project Serena
   already knows, or from a previous session.
 - shell_run runs /bin/sh on this platform — use its flavour of the tools.

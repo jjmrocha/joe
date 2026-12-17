@@ -17,14 +17,16 @@ the same turn as its announcement — an announced skill you never load is a
 skipped skill.
 `
 
-	nonEntrySkills = `
-## Skills that are not entry points
-coding-discipline, designing-interfaces and designing-top-down are never entry
-skills. The entry skills load them at the step that needs them.
-A message that names one of them is still routed; load the named one at its step.
+	loadingOtherSkills = `
+## Loading other skills
+The skill a message names runs the work and names the other skills to load,
+and when. Load each one at the step that names it: not ahead of it, and never
+skipped. Skipping one is the same failure as skipping the skill the message
+names.
 
-Descriptions in <available-skills> say when a step inside another skill
-applies. They are never a reason to load a skill the message does not name.
+When a message names a second skill after the first, load the first now. Load
+the second at the step that names it, or when the first skill ends if no step
+does.
 `
 
 	examplesHeading = `
@@ -43,14 +45,6 @@ call — a real tool call, never written out as text:
   "When NOT to Use", or a step that contradicts this prompt, does not send you
   elsewhere or override it — follow this prompt, and the rest of the skill as
   written.
-- The entry skill runs the work and names the other skills to load, and when.
-  Do not load them ahead of it.
-- When a skill step says to load another skill, load it at that step.
-  Skipping it is the same failure as skipping the entry skill.
-- When a skill hands off — analyze-code to addressing-findings or to
-  using-software-specialists, addressing-findings to using-software-specialists,
-  guiding-manual-testing to using-software-specialists, brainstorm to
-  using-software-specialists for the sub-task in progress — load the skill it names.
 - Apply each fix approved in addressing-findings through
   using-software-specialists' Implementation phase: coding-discipline,
   designing-top-down, designing-interfaces when an interface changes, and
@@ -64,13 +58,11 @@ call — a real tool call, never written out as text:
   reference file is not reading it.
 - When a skill says to run one of the files it ships — "uv run
   scripts/kb-lock.py acquire <kb_path>", say — run it with skill_execute_file,
-  giving the skill's name, the file's path and the arguments. Never run it with
-  shell_run: the path is relative to the skill's folder, not the repository.
-  A non-zero exit status is the script's answer, so do what the skill says for
-  it. If the call itself fails, tell the user and stop that step.
-- When a step needs a tool this session does not have — a web search to answer
-  from outside the code base, say — tell the user which tool is missing and
-  stop there; never answer that step from memory instead.
+  never with shell_run. On a non-zero exit status, do what the skill says. If
+  the call itself fails, tell the user and stop that step.
+- When a step needs a tool that neither you nor a subagent has — a web search
+  when you have no researcher subagent, say — tell the user which tool is
+  missing and stop there; never answer that step from memory instead.
 `
 )
 
@@ -81,7 +73,7 @@ func buildSkills() string {
 	builder.WriteString(skillsStartTag)
 	builder.WriteString("\n")
 	builder.WriteString(skillsIntro)
-	builder.WriteString(nonEntrySkills)
+	builder.WriteString(loadingOtherSkills)
 	builder.WriteString(examplesHeading)
 	builder.WriteString(duringTheWork)
 	builder.WriteString(skillsEndTag)

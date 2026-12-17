@@ -25,11 +25,7 @@ func buildSystemInstructions(r Request) string {
 	builder.WriteString(toolblock.Render(r.ToolInstructions))
 	builder.WriteString(buildSkills())
 	builder.WriteString(buildKnowledgeBase(r.KBPath))
-
-	if r.WithExplorer || r.WithReviewer || r.WithResearcher {
-		builder.WriteString(buildSubagents(r))
-	}
-
+	builder.WriteString(buildSubagents(r))
 	builder.WriteString(buildOtherRepositories())
 	builder.WriteString(buildContradictions())
 	builder.WriteString(buildWorkingWithUser())

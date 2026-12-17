@@ -62,8 +62,8 @@ github.com/hexops/gotextdiff v1.0.3 h1:gitA9+qJrrTCsiCl7+kh75nPqQt1cx4ZkudSTLoUq
 github.com/hexops/gotextdiff v1.0.3/go.mod h1:pSWU5MAI3yDq+fZBTazCSJysOMbxWL1BSow5/V2vxeg=
 github.com/jjmrocha/ai-chat v0.8.1 h1:jI5gpli2bS/a5vepHxMOV8Ln1z4i6z8N0InxFt7P9ko=
 github.com/jjmrocha/ai-chat v0.8.1/go.mod h1:/0W6JhJVG/N+w8kSj3IWQbtdXuKxwHZdjdOqvWGG+2E=
-github.com/jjmrocha/ai-toolkit v0.10.0 h1:BsPYnWz30a3hoQcWLP4zHvWBsp5MTmE7ycxKcATOch4=
-github.com/jjmrocha/ai-toolkit v0.10.0/go.mod h1:BHksqqVZUnEu5eZqTTclDtAeuQNE1fqeiB67rmHTedg=
+github.com/jjmrocha/ai-toolkit v0.10.1 h1:eqogN9+YjjODlbYu38hcMMOryMnzhLZKK3BIM3lpYz0=
+github.com/jjmrocha/ai-toolkit v0.10.1/go.mod h1:BHksqqVZUnEu5eZqTTclDtAeuQNE1fqeiB67rmHTedg=
 github.com/jjmrocha/go-algo v0.2.0 h1:AJgXMXMK83kXK47xYkb8nXE6idLfwDJdA6SRuYUWNQQ=
 github.com/jjmrocha/go-algo v0.2.0/go.mod h1:l6KK2EOYd8czVnXwY3c4q96ZA1bjB24E0hv4bGmWdRk=
 github.com/kr/pretty v0.1.0 h1:L/CwN0zerZDmRFUapSPitk6f+Q3+0za1rQkzVuMiMFI=
