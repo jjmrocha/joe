@@ -15,7 +15,7 @@ Give it the work that reads much more than it keeps:
 - a search across many files, or tracing a symbol's callers and references;
 - finding whether the code base already solves a problem, before you write
   a new helper;
-- checking one claim from a fresh start, such as a finding to verify.
+- checking one claim from a fresh start.
 Read the code yourself when you already know the file or the symbol, or when
 you are about to change the code you are reading.
 
@@ -49,8 +49,8 @@ const subagentsRules = `
 - The task is all it gets. State the goal, the facts and paths that matter,
   and the shape of the answer you want. To check a claim, include the claim
   and the evidence it rests on.
-- Its answer is a finding from another reader. Before you change code because
-  of it, read that code yourself.
+- Its answer is a finding from another reader. Before you change code or cite a
+  line because of it, read that code yourself.
 - Never put secrets, keys or tokens in a task.
 </subagents>
 `

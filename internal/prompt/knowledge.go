@@ -3,8 +3,7 @@ package prompt
 const kbConfigured = `
 <knowledge-base>
 The knowledge base is a folder of Markdown outside every repository, at the
-kb_path in <locations>. The tools whose names start with kbase_ reach it and
-nothing else.
+kb_path in <locations>.
 
 - Read and search the knowledge base with the kbase_ tools only — not with
   Serena's tools, and not with grep, cat or find through shell_run.

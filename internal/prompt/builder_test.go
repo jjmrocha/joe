@@ -69,7 +69,7 @@ func TestBuild(t *testing.T) {
 		result := Build(request)
 		// then
 		assert.Contains(t, result, kbConfigured)
-		assert.Contains(t, result, "The tools whose names start with "+toolpacks.KBToolPrefix+"_ reach it")
+		assert.Contains(t, result, "with the "+toolpacks.KBToolPrefix+"_ tools only")
 		assert.NotContains(t, result, kbNotConfigured)
 	})
 
