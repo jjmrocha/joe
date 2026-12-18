@@ -2,7 +2,9 @@
 
 <img src="logo.svg" alt="joe" width="360">
 
-**A coding agent with a workflow of its own.**
+**The Opinionated Coding Agent**
+
+Named after [Joe Armstrong](https://en.wikipedia.org/wiki/Joe_Armstrong_(programmer)), the creator of Erlang.
 
 [![CI](https://github.com/jjmrocha/joe/actions/workflows/ci.yml/badge.svg)](https://github.com/jjmrocha/joe/actions/workflows/ci.yml)
 [![Go](https://img.shields.io/badge/go-1.27%2B-00ADD8)](https://go.dev/dl/)
@@ -12,9 +14,9 @@
 
 </div>
 
-joe is one engineer's way of building software, turned into an agent. It doesn't adapt to
-your workflow; it brings its own and follows it on every request. If that workflow fits
-you, joe enforces it so you don't have to.
+joe is one engineer's way of building software, made into a coding agent. It brings its own
+workflow and follows it on each request, so it does not adapt to the way that you work. If
+the workflow fits you, joe enforces it for you.
 
 ```
 $ joe
@@ -58,9 +60,9 @@ $ joe
 
 ## Why joe: the workflow
 
-Every request is routed to a skill, a written procedure for that kind of work, and joe
-says which one it loaded. Skills hand off to each other, so work moves through the same
-loop every time:
+joe sends each request to a skill, which is a written procedure for that type of work, and
+it tells you which skill it loaded. The skills give the work to each other, so the work goes
+through the same loop each time:
 
 ```mermaid
 flowchart TD
@@ -80,15 +82,16 @@ flowchart TD
 
 | Skill | What joe does |
 |---|---|
-| `research` | Answers questions about your code by reading it, and cites the lines. Never from memory |
-| `brainstorm` | Asks one question at a time and agrees a design with you before any code. The design becomes a saved plan; large work is split and built one part at a time |
-| `using-software-specialists` | Builds the plan the way a team would: an architect's, security engineer's and tester's view where each applies, tests written once the code works, every new interface checked for depth |
-| `analyze-code` | Reviews the change from five angles, double-checks each finding, and reports. It never fixes |
-| `addressing-findings` | Goes through the findings one at a time and recommends a fix for each. Nothing changes until you decide |
-| `guiding-manual-testing` | Walks you through testing on a real environment, one step at a time: you run it, joe reads the result |
+| `research` | Answers questions about your code. It reads the code and cites the lines, and it never answers from memory |
+| `brainstorm` | Asks one question at a time and agrees on a design with you before it writes code. The design becomes a saved plan. joe divides large work into parts and builds one part at a time |
+| `using-software-specialists` | Builds the plan as a team would. It applies the view of an architect, a security engineer and a tester where each one applies. It writes the tests when the code works, and it checks the depth of each new interface |
+| `analyze-code` | Reviews the change from five angles, checks each finding a second time and reports. It never fixes the code |
+| `addressing-findings` | Goes through the findings one at a time and recommends a fix for each one. Nothing changes until you decide |
+| `guiding-manual-testing` | Guides you through a test on a real environment, one step at a time. You run each step, and joe reads the result |
 
-"Too small to need a skill" is never an excuse. A precise request still gets a short
-design conversation: it confirms joe understood and surfaces what you didn't consider.
+"Too small to need a skill" is never an excuse. A precise request also gets a short design
+conversation. This conversation confirms that joe understood you, and it shows you what you
+did not think about.
 
 ---
 
@@ -96,45 +99,55 @@ design conversation: it confirms joe understood and surfaces what you didn't con
 
 ### A knowledge base of your organisation
 
-One repository rarely tells the whole story. Point joe at a folder and ask it to ingest
-each repository: it reads the code and writes a wiki of what it found (entities,
-interfaces, events, jobs, dependencies, rules). Once every service is in, joe knows which
-one owns a piece of data and who consumes an event before it changes anything. Plans from
-`brainstorm` are saved there too, so work picks up where it left off. Code stays the
-truth: a page that disagrees with the code is reported, not trusted.
+One repository seldom has all the information that an agent needs. Give joe a folder, and
+ask it to ingest each repository. joe reads the code and writes a wiki of what it finds:
+entities, interfaces, events, jobs, dependencies and rules. When all your services are in
+the wiki, joe knows, before it changes anything, which service owns some data and who
+consumes an event.
 
-### A different kind of model makes the routine decisions
+joe also saves the plans from `brainstorm` in the knowledge base, so the work continues from
+where it stopped. The code is always the truth. If a wiki page does not agree with the code,
+joe tells you and uses the code.
 
-The model writing your code doesn't make the routine decisions. joe asks a classification
-model instead: one that writes no text, but answers a typed question (yes/no, pick one, a
-score) with a probability. joe uses TypeSafe's
-[Jev](https://openrouter.ai/blog/insights/what-is-jev/), the first model of this kind,
-through OpenRouter.
+### A classification model for routine decisions
 
-- Before each message: which skill fits it, and which model and effort it needs.
-- Before each tool call: does it break one of three rules? Files change only in your
-  repository and knowledge base, nothing remote changes, and no secret leaves the machine.
+joe asks a classification model for the routine decisions, so the model that writes your
+code does not make them. A classification model writes no text, and it answers a typed
+question (yes or no, a choice, a score) with a probability. joe uses TypeSafe's
+[Jev](https://openrouter.ai/blog/insights/what-is-jev/), the first model of this type,
+through OpenRouter. It can also use a decision model on a local Ollama or llama.cpp server.
 
-The tool-call check is a second line of defence, not a sandbox: if the classifier fails or
-is slow, the call runs.
+- Before each message, the classifier selects the skill that fits the message. It also
+  selects the model and the effort that the work needs.
+- Before each tool call, the classifier checks the call against three rules:
+  - Files change only in your repository and your knowledge base.
+  - Nothing remote changes.
+  - The agent does not read secrets or send them anywhere.
 
-### Code by symbol, not by file
+If the classifier fails or is slow, the tool call runs. Thus, the tool-call check is only a
+second line of defence.
 
-joe works through [Serena](https://github.com/oraios/serena), which uses language servers
-to look up a function, its body or its references instead of reading whole files. Less
-context spent, more precise edits, 40+ languages. Other repositories are read-only.
+### Code access by symbol
 
-### Profiles for every situation
+joe works through [Serena](https://github.com/oraios/serena), which supports more than 40
+languages. Serena uses language servers to find a function, its body or its references. It
+does not read full files, so joe uses less context and makes more precise changes. joe can
+read your other repositories, but it changes only the repository that it started in.
 
-A profile is one JSON file holding the models, knowledge base, MCP servers and classifier.
-Keep one per situation: `joe work` with the company knowledge base and a frontier model,
-`joe local` on Ollama or llama.cpp, with no cloud model. Bring OpenRouter, Anthropic, Ollama or
-llama.cpp. You name three models, and joe picks one for each message, from how hard the work is.
-With Anthropic and OpenRouter, joe caches the prompt between calls, and the line under each
-reply shows how much of it came from the cache.
+### Profiles for each situation
 
-joe also reads the `CLAUDE.md` or `AGENTS.md` files you already keep, and saves and resumes
-sessions.
+A profile is one JSON file that holds the models, the knowledge base, the MCP servers and
+the classifier. Keep one profile for each situation. For example, `joe work` can use the company
+knowledge base and a frontier model, and `joe local` can use Ollama or llama.cpp with no
+cloud model.
+
+joe supports OpenRouter, Anthropic, Ollama and llama.cpp. You name three models, and joe
+selects one for each message from the difficulty of the work. With Anthropic and OpenRouter,
+joe caches the prompt between calls. The line below each reply shows how much of the prompt
+came from the cache.
+
+joe also reads the `CLAUDE.md` or `AGENTS.md` files that you already keep, and it can save
+and resume sessions.
 
 ---
 
@@ -142,46 +155,47 @@ sessions.
 
 **Yes, if you:**
 
-- want the design agreed before code is written;
-- want to approve every change, one decision at a time;
-- work across several services and want the agent to remember how they connect;
-- prefer a fixed, predictable process to an endlessly configurable one.
+- want to agree on the design before joe writes code
+- want to approve each change, one decision at a time
+- work across many services and want the agent to remember how they connect
+- prefer a fixed and predictable process to a process with many settings
 
 **No, if you:**
 
-- want an agent that adapts to your way of working;
-- want a general-purpose assistant or a Claude Code replacement;
-- want to vibe code the application;
-- want quick edits without a conversation first.
+- want an agent that adapts to the way you work
+- want a general-purpose assistant or a replacement for Claude Code
+- want to vibe code the application
+- want quick changes without a conversation first
 
 ---
 
 ## Quickstart
 
-You need `git`, [uv](https://github.com/astral-sh/uv) (`uvx` on `PATH`) and an API key,
-unless you use a local Ollama or llama.cpp server.
+You need `git`, [uv](https://github.com/astral-sh/uv) (`uvx` on `PATH`) and an API key. A
+local Ollama or llama.cpp server needs no API key.
 
-Download the archive for your system from [Releases](https://github.com/jjmrocha/joe/releases)
-and put `joe` on your `PATH`.
+1. Download the archive for your system from [Releases](https://github.com/jjmrocha/joe/releases).
+2. Put `joe` on your `PATH`.
+3. Go to a repository and run `joe`.
 
-The first run asks a few questions, writes your profile to `~/.config/joe/`, clones the
-skills and opens the chat. Details in the [manual](docs/manual.md#install-and-first-run).
+The first run asks some questions and writes your profile to `~/.config/joe/`. Then it
+clones the skills and opens the chat (see the [manual](docs/manual.md#install-and-first-run)).
 
 ---
 
 ## Learn more
 
-The [manual](docs/manual.md) covers everyday use, the workflow in depth, the knowledge
-base, the guard, configuration and troubleshooting.
+The [manual](docs/manual.md) tells you about everyday use, the workflow, the knowledge base,
+the guard, the configuration and troubleshooting.
 
-joe itself is small: the prompt, the configuration and the wiring. It's built on
-[ai-toolkit](https://github.com/jjmrocha/ai-toolkit) (agent loop, LLM clients, tools),
-[ai-chat](https://github.com/jjmrocha/ai-chat) (terminal UI, commands) and
-[coding-skills](https://github.com/jjmrocha/coding-skills) (the skills).
+joe itself is small. It contains the prompt, the configuration and the code that connects
+the parts. It uses these projects:
+
+- [ai-toolkit](https://github.com/jjmrocha/ai-toolkit) for the agent loop, the LLM clients
+  and the tools
+- [ai-chat](https://github.com/jjmrocha/ai-chat) for the terminal UI and the commands
+- [coding-skills](https://github.com/jjmrocha/coding-skills) for the skills
 
 ---
-
-Named after [Joe Armstrong](https://en.wikipedia.org/wiki/Joe_Armstrong_(programmer)),
-creator of Erlang.
 
 [MIT](LICENSE) © 2026 Joaquim Rocha
