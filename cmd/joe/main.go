@@ -1,0 +1,56 @@
+package main
+
+import (
+	"context"
+	"log"
+	"os"
+
+	"github.com/jjmrocha/joe/internal/app"
+	"github.com/jjmrocha/joe/internal/cli"
+	"github.com/jjmrocha/joe/internal/config"
+	"github.com/jjmrocha/joe/internal/setup"
+)
+
+func main() {
+	ctx := context.Background()
+
+	args, err := cli.Parse(os.Args[1:])
+	if err != nil {
+		cli.Usage(os.Stdout)
+		os.Exit(1)
+	}
+
+	if args.Help {
+		cli.Usage(os.Stdout)
+		os.Exit(0)
+	}
+
+	dirs, err := config.ResolveDirs()
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	if err = setup.EnsureProfile(dirs, os.Stdin, os.Stdout); err != nil {
+		log.Fatal(err)
+	}
+
+	if err = setup.SyncSkills(ctx, dirs, os.Stdout); err != nil {
+		log.Fatal(err)
+	}
+
+	cfg, err := config.Load(dirs, args.Profile)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	appCfg := app.Config{
+		Profile:   cfg,
+		Dirs:      dirs,
+		SessionID: args.SessionID,
+		Debug:     args.Debug,
+	}
+
+	if err := app.Run(ctx, appCfg); err != nil {
+		log.Fatal(err)
+	}
+}

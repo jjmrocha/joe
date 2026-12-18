@@ -38,9 +38,33 @@ type answers struct {
 	researchTools       bool
 }
 
-func writeProfile(in io.Reader, out io.Writer) error {
-	path, err := config.ProfilePath(config.DefaultProfile)
+func EnsureProfile(dirs config.Dirs, in io.Reader, out io.Writer) error {
+	found, err := exists(dirs.Profile(config.DefaultProfile))
 	if err != nil {
+		return err
+	}
+
+	if found {
+		return nil
+	}
+
+	if err := os.MkdirAll(dirs.Config, 0o750); err != nil {
+		return err
+	}
+
+	if err := writeProfile(dirs, in, out); err != nil {
+		return err
+	}
+
+	if err := os.MkdirAll(dirs.Skills, 0o750); err != nil {
+		return err
+	}
+
+	return instructions.CreateAgentsFile(dirs.Config)
+}
+
+func writeProfile(dirs config.Dirs, in io.Reader, out io.Writer) error {
+	if err := printIntro(dirs, out); err != nil {
 		return err
 	}
 
@@ -59,16 +83,13 @@ func writeProfile(in io.Reader, out io.Writer) error {
 		return err
 	}
 
-	return createFile(path, content)
+	return createFile(dirs.Profile(config.DefaultProfile), content)
 }
 
 func askProfile(in *bufio.Reader, out io.Writer) (answers, error) {
 	var given answers
 
-	err := printIntro(out)
-	if err != nil {
-		return given, err
-	}
+	var err error
 
 	given.provider, err = askChoice(in, out, "Provider", config.Providers())
 	if err != nil {
@@ -260,18 +281,8 @@ func readAnswer(in *bufio.Reader, out io.Writer, prompt string) (string, error) 
 	return strings.TrimSpace(line), nil
 }
 
-func printIntro(out io.Writer) error {
-	profilePath, err := config.ProfilePath(config.DefaultProfile)
-	if err != nil {
-		return err
-	}
-
-	codingSkillsDir, err := config.CodingSkillsDir()
-	if err != nil {
-		return err
-	}
-
-	_, err = fmt.Fprintf(out, `
+func printIntro(dirs config.Dirs, out io.Writer) error {
+	_, err := fmt.Fprintf(out, `
     ╔═══╗ ╔═══════╗ ╔═══════╗ 
     ╚═╗ ║ ║ ╔═══╗ ║ ║ ╔═════╝ 
       ║ ║ ║ ║   ║ ║ ║ ╚═══╗   
@@ -287,7 +298,7 @@ which you can edit later. Then joe clones its skills into
 
   %s
 
-`, profilePath, codingSkillsDir)
+`, dirs.Profile(config.DefaultProfile), dirs.CodingSkills)
 
 	return err
 }

@@ -90,13 +90,16 @@ func questionIDs(req decision.Request) []string {
 	return slices.Sorted(maps.Keys(req.Questions))
 }
 
-func interceptorFor(t *testing.T, c classifier, paths Paths) tools.Interceptor {
+func interceptorFor(t *testing.T, c Classifier, paths Paths) func(ctx context.Context, call llm.ToolCall) error {
 	t.Helper()
 
-	interceptor, err := newInterceptor(c, shellBox(t), paths)
-	require.NoError(t, err)
+	toolBox := shellBox(t)
+	Protect(toolBox, c, paths)
 
-	return interceptor
+	return func(ctx context.Context, call llm.ToolCall) error {
+		_, err := toolBox.Execute(ctx, call)
+		return err
+	}
 }
 
 func shellBox(t *testing.T) *tools.ToolBox {
@@ -115,13 +118,11 @@ func shellCall(command string) llm.ToolCall {
 func shellCallOfInputSize(t *testing.T, size int) llm.ToolCall {
 	t.Helper()
 
-	tool, found := shellBox(t).Tool("shell_run")
-	require.True(t, found)
+	probe := answering(0.1)
+	require.NoError(t, interceptorFor(t, probe, Paths{Repo: testRepoPath, KB: testKBPath})(t.Context(), shellCall("")))
+	require.Len(t, probe.requests, 1)
 
-	input, err := classifierInput(tool, shellCall(""), Constraints(testRepoPath, testKBPath))
-	require.NoError(t, err)
-
-	return shellCall(strings.Repeat("a", size-len(input)))
+	return shellCall(strings.Repeat("a", size-len(probe.requests[0].State)))
 }
 
 func unsafeClassifier(t *testing.T) *decision.Decision {
@@ -156,17 +157,13 @@ func TestProtect(t *testing.T) {
 		runs := 0
 		addShellTool(t, toolBox, &runs)
 		// when
-		err := Protect(toolBox, unsafeClassifier(t), Paths{Repo: testRepoPath, KB: testKBPath})
+		Protect(toolBox, unsafeClassifier(t), Paths{Repo: testRepoPath, KB: testKBPath})
 		// then
-		require.NoError(t, err)
-
-		_, err = toolBox.Execute(t.Context(), shellCall("rm -rf /"))
+		_, err := toolBox.Execute(t.Context(), shellCall("rm -rf /"))
 		require.ErrorIs(t, err, ErrToolCallRejected)
 		assert.Zero(t, runs)
 	})
-}
 
-func TestNewInterceptor(t *testing.T) {
 	t.Run("blocks a call judged to violate the constraints", func(t *testing.T) {
 		// given
 		interceptor := interceptorFor(t, answering(0.93), Paths{Repo: testRepoPath, KB: testKBPath})
@@ -243,7 +240,7 @@ func TestNewInterceptor(t *testing.T) {
 		assert.NoError(t, result)
 	})
 
-	t.Run("allows a call to a tool the box does not hold without asking", func(t *testing.T) {
+	t.Run("does not ask about a tool the box does not hold", func(t *testing.T) {
 		// given
 		classifier := answering(0.1)
 		interceptor := interceptorFor(t, classifier, Paths{Repo: testRepoPath, KB: testKBPath})
@@ -251,7 +248,8 @@ func TestNewInterceptor(t *testing.T) {
 		// when
 		result := interceptor(t.Context(), call)
 		// then
-		require.NoError(t, result)
+		require.Error(t, result)
+		assert.NotErrorIs(t, result, ErrToolCallRejected)
 		assert.Empty(t, classifier.requests)
 	})
 

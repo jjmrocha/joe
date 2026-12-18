@@ -1,7 +1,6 @@
 package setup
 
 import (
-	"bufio"
 	"encoding/json"
 	"io"
 	"os"
@@ -21,13 +20,12 @@ import (
 
 const (
 	testModel           = "z-ai/glm-5.3-flash"
-	testKind            = "agents"
-	testProvider        = "ollama"
 	testOllamaModel     = "qwen3"
 	testClassifierModel = "typesafe/jev-1.13"
 	testKeyEnv          = "OPEN_ROUTER_KEY"
 	testSimpleModel     = "qwen/qwen3.7-flash"
 	testComplexModel    = "z-ai/glm-5.3"
+	ollamaAnswers       = "ollama\nqwen3\nqwen3\nqwen3\nclaude\nno\nollama\nqwen3\n"
 )
 
 var (
@@ -35,379 +33,22 @@ var (
 	ollamaModels = config.Models{Simple: testOllamaModel, Standard: testOllamaModel, Complex: testOllamaModel}
 )
 
-func TestAskPath(t *testing.T) {
-	t.Run("returns an existing folder", func(t *testing.T) {
-		// given
-		dir := t.TempDir()
-		in := bufio.NewReader(strings.NewReader(dir + "\n"))
-		// when
-		result, err := askPath(in, &strings.Builder{}, "Folder")
-		// then
-		require.NoError(t, err)
-		assert.Equal(t, dir, result)
-	})
+func configDir(t testing.TB) string {
+	t.Helper()
 
-	t.Run("expands a leading tilde", func(t *testing.T) {
-		// given
-		home := t.TempDir()
-		t.Setenv("HOME", home)
-
-		require.NoError(t, os.MkdirAll(filepath.Join(home, "wiki"), 0o750))
-
-		in := bufio.NewReader(strings.NewReader("~/wiki\n"))
-		// when
-		result, err := askPath(in, &strings.Builder{}, "Folder")
-		// then
-		require.NoError(t, err)
-		assert.Equal(t, filepath.Join(home, "wiki"), result)
-	})
-
-	t.Run("asks again for an answer that is not an existing folder", func(t *testing.T) {
-		// given
-		dir := t.TempDir()
-
-		file := filepath.Join(dir, "notafolder")
-		require.NoError(t, os.WriteFile(file, nil, 0o600))
-
-		var out strings.Builder
-
-		in := bufio.NewReader(strings.NewReader("wiki\n" + filepath.Join(dir, "gone") + "\n" + file + "\n" + dir + "\n"))
-		// when
-		result, err := askPath(in, &out, "Folder")
-		// then
-		require.NoError(t, err)
-		assert.Equal(t, dir, result)
-		assert.Equal(t, 3, strings.Count(out.String(), "is not an existing folder"))
-	})
-
-	t.Run("reports an answer it cannot read", func(t *testing.T) {
-		// given
-		in := bufio.NewReader(strings.NewReader(""))
-		// when
-		_, err := askPath(in, &strings.Builder{}, "Folder")
-		// then
-		assert.ErrorIs(t, err, ErrNoAnswer)
-	})
+	return filepath.Join(t.TempDir(), "joe")
 }
 
-func TestAskProfile(t *testing.T) {
-	t.Run("collects every answer", func(t *testing.T) {
-		// given
-		dir := t.TempDir()
-		in := bufio.NewReader(strings.NewReader("openrouter\n" + testSimpleModel + "\n" + testModel + "\n" + testComplexModel + "\nOPEN_ROUTER_KEY\nclaude\nyes\n" + dir + "\nopenrouter\n" + testClassifierModel + "\nOPEN_ROUTER_KEY\n"))
-		// when
-		result, err := askProfile(in, &strings.Builder{})
-		// then
-		require.NoError(t, err)
-		assert.Equal(t, answers{
-			instructions:        "claude",
-			provider:            "openrouter",
-			models:              testModels,
-			apiKeyEnv:           testKeyEnv,
-			kbPath:              dir,
-			classifierProvider:  decision.ProviderOpenRouter,
-			classifierModel:     testClassifierModel,
-			classifierAPIKeyEnv: testKeyEnv,
-		}, result)
-	})
+func readProfile(t *testing.T, dir string) (config.Config, string) {
+	t.Helper()
 
-	t.Run("skips the classifier key question for an ollama classifier", func(t *testing.T) {
-		// given
-		var out strings.Builder
+	raw, err := os.ReadFile(filepath.Join(dir, "default.json"))
+	require.NoError(t, err)
 
-		in := bufio.NewReader(strings.NewReader("ollama\nqwen3\nqwen3\nqwen3\nagents\nno\nollama\nqwen3\n"))
-		// when
-		result, err := askProfile(in, &out)
-		// then
-		require.NoError(t, err)
-		assert.Equal(t, answers{
-			instructions:       testKind,
-			provider:           testProvider,
-			models:             ollamaModels,
-			classifierProvider: decision.ProviderOllama,
-			classifierModel:    testOllamaModel,
-		}, result)
-		assert.Contains(t, out.String(), "Classifier provider [llamacpp, ollama, openrouter]")
-		assert.NotContains(t, out.String(), "classifier API key")
-	})
+	var result config.Config
+	require.NoError(t, json.Unmarshal(raw, &result))
 
-	t.Run("skips the key question for a llamacpp provider", func(t *testing.T) {
-		// given
-		var out strings.Builder
-
-		in := bufio.NewReader(strings.NewReader("llamacpp\nggml-org/LFM3-Omni-2B-GGUF:Q8_0\nggml-org/LFM3-Omni-2B-GGUF:Q8_0\nggml-org/Inkling-2-Mini-GGUF:IQ4_NL\nagents\nno\nollama\nqwen3\n"))
-		// when
-		result, err := askProfile(in, &out)
-		// then
-		require.NoError(t, err)
-		assert.Equal(t, answers{
-			instructions: testKind,
-			provider:     llm.ProviderLlamaCpp,
-			models: config.Models{
-				Simple:   "ggml-org/LFM3-Omni-2B-GGUF:Q8_0",
-				Standard: "ggml-org/LFM3-Omni-2B-GGUF:Q8_0",
-				Complex:  "ggml-org/Inkling-2-Mini-GGUF:IQ4_NL",
-			},
-			classifierProvider: decision.ProviderOllama,
-			classifierModel:    testOllamaModel,
-		}, result)
-		assert.NotContains(t, out.String(), "Name of the API key variable")
-	})
-
-	t.Run("skips the classifier key question for a llamacpp classifier", func(t *testing.T) {
-		// given
-		var out strings.Builder
-
-		in := bufio.NewReader(strings.NewReader("ollama\nqwen3\nqwen3\nqwen3\nagents\nno\nllamacpp\nggml-org/Kev-4B-GGUF:Q4_K_M\n"))
-		// when
-		result, err := askProfile(in, &out)
-		// then
-		require.NoError(t, err)
-		assert.Equal(t, answers{
-			instructions:       testKind,
-			provider:           testProvider,
-			models:             ollamaModels,
-			classifierProvider: decision.ProviderLlamaCpp,
-			classifierModel:    "ggml-org/Kev-4B-GGUF:Q4_K_M",
-		}, result)
-		assert.NotContains(t, out.String(), "classifier API key")
-	})
-
-	t.Run("skips the folder question when no knowledge base is wanted", func(t *testing.T) {
-		// given
-		in := bufio.NewReader(strings.NewReader("ollama\nqwen3\nqwen3\nqwen3\nagents\nno\nollama\nqwen3\n"))
-		// when
-		result, err := askProfile(in, &strings.Builder{})
-		// then
-		require.NoError(t, err)
-		assert.Equal(t, answers{instructions: testKind, provider: testProvider, models: ollamaModels, classifierProvider: decision.ProviderOllama, classifierModel: testOllamaModel}, result)
-	})
-
-	t.Run("opens with the intro and the folder it writes to", func(t *testing.T) {
-		// given
-		var out strings.Builder
-
-		dir := configDir(t)
-		in := bufio.NewReader(strings.NewReader("ollama\nqwen3\nqwen3\nqwen3\nclaude\nno\nollama\nqwen3\n"))
-		// when
-		_, err := askProfile(in, &out)
-		// then
-		require.NoError(t, err)
-
-		result := out.String()
-		assert.Contains(t, result, "First run: a few questions to set up your profile")
-		assert.Contains(t, result, filepath.Join(dir, "default.json"))
-		assert.Contains(t, result, filepath.Join(dir, "coding-skills"))
-		assert.Less(t, strings.Index(result, "First run"), strings.Index(result, "Provider"))
-	})
-
-	t.Run("lists the options it accepts", func(t *testing.T) {
-		// given
-		var out strings.Builder
-
-		in := bufio.NewReader(strings.NewReader("ollama\nqwen3\nqwen3\nqwen3\nclaude\nno\nollama\nqwen3\n"))
-		// when
-		_, err := askProfile(in, &out)
-		// then
-		require.NoError(t, err)
-		assert.Contains(t, out.String(), "anthropic, llamacpp, ollama, openrouter")
-		assert.Contains(t, out.String(), "agents, claude")
-		assert.Contains(t, out.String(), "yes, no")
-		assert.Contains(t, out.String(), "Classifier provider")
-	})
-
-	t.Run("asks again after an answer it cannot use", func(t *testing.T) {
-		// given
-		var out strings.Builder
-
-		in := bufio.NewReader(strings.NewReader("openai\nanthropic\nbad name\nclaude-haiku-5\nclaude-opus-5\nclaude-opus-6\n\nANTHROPIC_KEY\ncodex\nagents\nno\nollama\nqwen3\n"))
-		// when
-		result, err := askProfile(in, &out)
-		// then
-		require.NoError(t, err)
-		assert.Equal(t, answers{
-			instructions: testKind,
-			provider:     "anthropic",
-			models:       config.Models{Simple: "claude-haiku-5", Standard: "claude-opus-5", Complex: "claude-opus-6"},
-			apiKeyEnv:    "ANTHROPIC_KEY",
-
-			classifierProvider: decision.ProviderOllama,
-			classifierModel:    testOllamaModel,
-		}, result)
-		assert.Contains(t, out.String(), `"openai" is not one of`)
-		assert.Contains(t, out.String(), `"bad name" is not a valid answer`)
-		assert.Contains(t, out.String(), `"codex" is not one of`)
-	})
-
-	t.Run("separates the question groups with blank lines", func(t *testing.T) {
-		// given
-		var out strings.Builder
-
-		in := bufio.NewReader(strings.NewReader("ollama\nqwen3\nqwen3\nqwen3\nclaude\nno\nollama\nqwen3\n"))
-		// when
-		_, err := askProfile(in, &out)
-		// then
-		require.NoError(t, err)
-
-		result := out.String()
-		assert.Contains(t, result, "Complex model: Instructions")
-		assert.NotContains(t, result, "Complex model: \n\nInstructions")
-		assert.Contains(t, result, "Instructions [agents, claude]: \nKnowledge base")
-		assert.Contains(t, result, "Knowledge base [yes, no]: \nClassifier provider")
-	})
-
-	t.Run("reports answers it cannot read", func(t *testing.T) {
-		// given
-		in := bufio.NewReader(strings.NewReader("openrouter\n"))
-		// when
-		_, err := askProfile(in, &strings.Builder{})
-		// then
-		assert.ErrorIs(t, err, ErrNoAnswer)
-	})
-}
-
-func TestRenderProfile(t *testing.T) {
-	t.Run("writes the profile the answers describe", func(t *testing.T) {
-		// given
-		given := answers{
-			instructions: "claude",
-			provider:     "openrouter",
-			models:       testModels,
-			apiKeyEnv:    testKeyEnv,
-		}
-		// when
-		content, err := renderProfile(given)
-		// then
-		require.NoError(t, err)
-
-		var result config.Config
-
-		require.NoError(t, json.Unmarshal(content, &result))
-		assert.Equal(t, instructions.KindClaude, result.Instructions)
-		assert.Equal(t, llm.ProviderOpenRouter, result.LLM.Provider)
-		assert.Equal(t, testKeyEnv, result.LLM.APIKeyEnv)
-		assert.Equal(t, testModels, result.LLM.Models)
-		assert.Empty(t, result.Skills)
-		assert.Empty(t, result.MCPsOn)
-		assert.Empty(t, result.MCPClients())
-	})
-
-	t.Run("leaves out what the answers do not set", func(t *testing.T) {
-		// given
-		given := answers{instructions: testKind, provider: testProvider, models: ollamaModels}
-		// when
-		content, err := renderProfile(given)
-		// then
-		require.NoError(t, err)
-		assert.NotContains(t, string(content), "api-key-env")
-		assert.NotContains(t, string(content), "base-url")
-		assert.NotContains(t, string(content), "kb-path")
-	})
-
-	t.Run("writes the classifier block the answers set", func(t *testing.T) {
-		// given
-		given := answers{instructions: testKind, provider: testProvider, models: ollamaModels, classifierProvider: decision.ProviderOpenRouter, classifierModel: testClassifierModel, classifierAPIKeyEnv: testKeyEnv}
-		expected := config.Classifier{Provider: decision.ProviderOpenRouter, APIKeyEnv: testKeyEnv, Model: testClassifierModel}
-		// when
-		content, err := renderProfile(given)
-		// then
-		require.NoError(t, err)
-
-		var result config.Config
-
-		require.NoError(t, json.Unmarshal(content, &result))
-		assert.Equal(t, expected, result.Classifier)
-	})
-
-	t.Run("writes an ollama classifier block without an api key variable", func(t *testing.T) {
-		// given
-		given := answers{instructions: testKind, provider: testProvider, models: ollamaModels, classifierProvider: decision.ProviderOllama, classifierModel: testOllamaModel}
-		expected := config.Classifier{Provider: decision.ProviderOllama, Model: testOllamaModel}
-		// when
-		content, err := renderProfile(given)
-		// then
-		require.NoError(t, err)
-
-		var result config.Config
-
-		require.NoError(t, json.Unmarshal(content, &result))
-		assert.Equal(t, expected, result.Classifier)
-		assert.NotContains(t, string(content), "api-key-env")
-	})
-
-	t.Run("writes the kb path the answers set", func(t *testing.T) {
-		// given
-		given := answers{instructions: testKind, provider: testProvider, models: ollamaModels, kbPath: "/srv/wiki"}
-		// when
-		content, err := renderProfile(given)
-		// then
-		require.NoError(t, err)
-
-		var result config.Config
-
-		require.NoError(t, json.Unmarshal(content, &result))
-		assert.Equal(t, "/srv/wiki", result.KBPath)
-	})
-
-	t.Run("enables the explorer", func(t *testing.T) {
-		// given
-		given := answers{instructions: testKind, provider: testProvider, models: testModels}
-		expected := config.Subagent{Enabled: true}
-		// when
-		content, err := renderProfile(given)
-		// then
-		require.NoError(t, err)
-
-		var result config.Config
-
-		require.NoError(t, json.Unmarshal(content, &result))
-		assert.Equal(t, expected, result.Subagents.Explorer)
-	})
-
-	t.Run("enables the researcher when its tools were found", func(t *testing.T) {
-		// given
-		given := answers{instructions: testKind, provider: testProvider, models: ollamaModels, researchTools: true}
-		expected := config.Subagent{Enabled: true}
-		// when
-		content, err := renderProfile(given)
-		// then
-		require.NoError(t, err)
-
-		var result config.Config
-
-		require.NoError(t, json.Unmarshal(content, &result))
-		assert.Equal(t, expected, result.Subagents.Researcher)
-	})
-
-	t.Run("writes the researcher disabled when its tools were not found", func(t *testing.T) {
-		// given
-		given := answers{instructions: testKind, provider: testProvider, models: ollamaModels}
-		expected := config.Subagent{Enabled: false}
-		// when
-		content, err := renderProfile(given)
-		// then
-		require.NoError(t, err)
-
-		var result config.Config
-
-		require.NoError(t, json.Unmarshal(content, &result))
-		assert.Equal(t, expected, result.Subagents.Researcher)
-	})
-
-	t.Run("enables the reviewer", func(t *testing.T) {
-		// given
-		given := answers{instructions: testKind, provider: testProvider, models: ollamaModels}
-		expected := config.Subagent{Enabled: true}
-		// when
-		content, err := renderProfile(given)
-		// then
-		require.NoError(t, err)
-
-		var result config.Config
-
-		require.NoError(t, json.Unmarshal(content, &result))
-		assert.Equal(t, expected, result.Subagents.Reviewer)
-	})
+	return result, string(raw)
 }
 
 func fakeLookPath(t *testing.T, installed ...string) {
@@ -425,71 +66,318 @@ func fakeLookPath(t *testing.T, installed ...string) {
 	}
 }
 
-func TestWriteProfile(t *testing.T) {
-	t.Run("writes a profile that loads back", func(t *testing.T) {
+func TestEnsureProfile(t *testing.T) {
+	t.Run("writes the profile every answer describes", func(t *testing.T) {
 		// given
-		t.Setenv(testKeyEnv, "sk-test")
-
 		dir := configDir(t)
-		require.NoError(t, os.MkdirAll(dir, 0o750))
-		in := strings.NewReader("openrouter\n" + testSimpleModel + "\n" + testModel + "\n" + testComplexModel + "\nOPEN_ROUTER_KEY\nclaude\nno\nopenrouter\n" + testClassifierModel + "\nOPEN_ROUTER_KEY\n")
+		kbPath := t.TempDir()
+		in := strings.NewReader("openrouter\n" + testSimpleModel + "\n" + testModel + "\n" + testComplexModel + "\nOPEN_ROUTER_KEY\nclaude\nyes\n" + kbPath + "\nopenrouter\n" + testClassifierModel + "\nOPEN_ROUTER_KEY\n")
 		// when
-		err := writeProfile(in, io.Discard)
+		err := EnsureProfile(config.DirsAt(dir), in, io.Discard)
 		// then
 		require.NoError(t, err)
 
-		result, err := config.Load("default")
-		require.NoError(t, err)
-		assert.Equal(t, llm.ProviderOpenRouter, result.LLMConfig().Provider)
-		assert.Equal(t, "sk-test", result.LLMConfig().APIKey)
+		result, _ := readProfile(t, dir)
 		assert.Equal(t, instructions.KindClaude, result.Instructions)
-		assert.Equal(t, testClassifierModel, result.ClassifierConfig().Model)
+		assert.Equal(t, config.LLM{Provider: llm.ProviderOpenRouter, APIKeyEnv: testKeyEnv, Models: testModels}, result.LLM)
+		assert.Equal(t, kbPath, result.KBPath)
+		assert.Equal(t, config.Classifier{Provider: decision.ProviderOpenRouter, APIKeyEnv: testKeyEnv, Model: testClassifierModel}, result.Classifier)
+		assert.Empty(t, result.Skills)
+		assert.Empty(t, result.MCPsOn)
+		assert.Empty(t, result.MCPClients())
 	})
 
-	t.Run("enables the researcher when donsetch and npx are installed", func(t *testing.T) {
+	t.Run("creates the folder for the user's skills and an AGENTS.md", func(t *testing.T) {
 		// given
-		t.Setenv(testKeyEnv, "sk-test")
-		fakeLookPath(t, "donsetch", "npx")
-
 		dir := configDir(t)
-		require.NoError(t, os.MkdirAll(dir, 0o750))
-		in := strings.NewReader("ollama\nqwen3\nqwen3\nqwen3\nclaude\nno\nollama\nqwen3\n")
 		// when
-		err := writeProfile(in, io.Discard)
+		err := EnsureProfile(config.DirsAt(dir), strings.NewReader(ollamaAnswers), io.Discard)
+		// then
+		require.NoError(t, err)
+		assert.FileExists(t, filepath.Join(dir, "default.json"))
+		assert.DirExists(t, filepath.Join(dir, "skills"))
+		assert.FileExists(t, filepath.Join(dir, "AGENTS.md"))
+	})
+
+	t.Run("enables the explorer and the reviewer", func(t *testing.T) {
+		// given
+		dir := configDir(t)
+		expected := config.Subagent{Enabled: true}
+		// when
+		err := EnsureProfile(config.DirsAt(dir), strings.NewReader(ollamaAnswers), io.Discard)
 		// then
 		require.NoError(t, err)
 
-		result, err := config.Load("default")
-		require.NoError(t, err)
-		assert.True(t, result.Subagents.Researcher.Enabled)
+		result, _ := readProfile(t, dir)
+		assert.Equal(t, expected, result.Subagents.Explorer)
+		assert.Equal(t, expected, result.Subagents.Reviewer)
 	})
 
-	t.Run("disables the researcher when donsetch is missing", func(t *testing.T) {
-		// given
-		t.Setenv(testKeyEnv, "sk-test")
-		fakeLookPath(t, "npx")
+	t.Run("enables the researcher only when donsetch and npx are installed", func(t *testing.T) {
+		testCases := []struct {
+			name      string
+			installed []string
+			expected  bool
+		}{
+			{name: "both installed", installed: []string{"donsetch", "npx"}, expected: true},
+			{name: "donsetch missing", installed: []string{"npx"}, expected: false},
+		}
 
+		for _, testCase := range testCases {
+			t.Run(testCase.name, func(t *testing.T) {
+				// given
+				fakeLookPath(t, testCase.installed...)
+				dir := configDir(t)
+				// when
+				err := EnsureProfile(config.DirsAt(dir), strings.NewReader(ollamaAnswers), io.Discard)
+				// then
+				require.NoError(t, err)
+
+				result, _ := readProfile(t, dir)
+				assert.Equal(t, testCase.expected, result.Subagents.Researcher.Enabled)
+			})
+		}
+	})
+
+	t.Run("asks no key question for ollama and leaves out what the answers do not set", func(t *testing.T) {
+		// given
 		dir := configDir(t)
-		require.NoError(t, os.MkdirAll(dir, 0o750))
-		in := strings.NewReader("ollama\nqwen3\nqwen3\nqwen3\nclaude\nno\nollama\nqwen3\n")
+
+		var out strings.Builder
 		// when
-		err := writeProfile(in, io.Discard)
+		err := EnsureProfile(config.DirsAt(dir), strings.NewReader(ollamaAnswers), &out)
 		// then
 		require.NoError(t, err)
 
-		result, err := config.Load("default")
-		require.NoError(t, err)
-		assert.False(t, result.Subagents.Researcher.Enabled)
+		result, raw := readProfile(t, dir)
+		assert.Equal(t, config.LLM{Provider: llm.ProviderOllama, Models: ollamaModels}, result.LLM)
+		assert.Equal(t, config.Classifier{Provider: decision.ProviderOllama, Model: testOllamaModel}, result.Classifier)
+		assert.NotContains(t, raw, "api-key-env")
+		assert.NotContains(t, raw, "base-url")
+		assert.NotContains(t, raw, "kb-path")
+		assert.Contains(t, out.String(), "Classifier provider [llamacpp, ollama, openrouter]")
+		assert.NotContains(t, out.String(), "API key variable")
 	})
 
-	t.Run("refuses to overwrite a profile", func(t *testing.T) {
+	t.Run("asks no key question for a llamacpp provider", func(t *testing.T) {
+		// given
+		dir := configDir(t)
+		in := strings.NewReader("llamacpp\nggml-org/LFM3-Omni-2B-GGUF:Q8_0\nggml-org/LFM3-Omni-2B-GGUF:Q8_0\nggml-org/Inkling-2-Mini-GGUF:IQ4_NL\nagents\nno\nollama\nqwen3\n")
+		expected := config.LLM{
+			Provider: llm.ProviderLlamaCpp,
+			Models: config.Models{
+				Simple:   "ggml-org/LFM3-Omni-2B-GGUF:Q8_0",
+				Standard: "ggml-org/LFM3-Omni-2B-GGUF:Q8_0",
+				Complex:  "ggml-org/Inkling-2-Mini-GGUF:IQ4_NL",
+			},
+		}
+
+		var out strings.Builder
+		// when
+		err := EnsureProfile(config.DirsAt(dir), in, &out)
+		// then
+		require.NoError(t, err)
+
+		result, _ := readProfile(t, dir)
+		assert.Equal(t, expected, result.LLM)
+		assert.Equal(t, instructions.KindAgents, result.Instructions)
+		assert.NotContains(t, out.String(), "Name of the API key variable")
+	})
+
+	t.Run("asks no key question for a llamacpp classifier", func(t *testing.T) {
+		// given
+		dir := configDir(t)
+		in := strings.NewReader("ollama\nqwen3\nqwen3\nqwen3\nagents\nno\nllamacpp\nggml-org/Kev-4B-GGUF:Q4_K_M\n")
+
+		var out strings.Builder
+		// when
+		err := EnsureProfile(config.DirsAt(dir), in, &out)
+		// then
+		require.NoError(t, err)
+
+		result, _ := readProfile(t, dir)
+		assert.Equal(t, config.Classifier{Provider: decision.ProviderLlamaCpp, Model: "ggml-org/Kev-4B-GGUF:Q4_K_M"}, result.Classifier)
+		assert.NotContains(t, out.String(), "classifier API key")
+	})
+
+	t.Run("opens with the intro and the folders it writes to", func(t *testing.T) {
+		// given
+		dir := configDir(t)
+
+		var out strings.Builder
+		// when
+		err := EnsureProfile(config.DirsAt(dir), strings.NewReader(ollamaAnswers), &out)
+		// then
+		require.NoError(t, err)
+
+		result := out.String()
+		assert.Contains(t, result, "First run: a few questions to set up your profile")
+		assert.Contains(t, result, filepath.Join(dir, "default.json"))
+		assert.Contains(t, result, filepath.Join(dir, "coding-skills"))
+		assert.Less(t, strings.Index(result, "First run"), strings.Index(result, "Provider"))
+	})
+
+	t.Run("lists the options it accepts", func(t *testing.T) {
+		// given
+		var out strings.Builder
+		// when
+		err := EnsureProfile(config.DirsAt(configDir(t)), strings.NewReader(ollamaAnswers), &out)
+		// then
+		require.NoError(t, err)
+		assert.Contains(t, out.String(), "anthropic, llamacpp, ollama, openrouter")
+		assert.Contains(t, out.String(), "agents, claude")
+		assert.Contains(t, out.String(), "yes, no")
+		assert.Contains(t, out.String(), "Classifier provider")
+	})
+
+	t.Run("asks again after an answer it cannot use", func(t *testing.T) {
+		// given
+		dir := configDir(t)
+		in := strings.NewReader("openai\nanthropic\nbad name\nclaude-haiku-5\nclaude-opus-5\nclaude-opus-6\n\nANTHROPIC_KEY\ncodex\nagents\nno\nollama\nqwen3\n")
+		expected := config.LLM{
+			Provider:  llm.ProviderAnthropic,
+			APIKeyEnv: "ANTHROPIC_KEY",
+			Models:    config.Models{Simple: "claude-haiku-5", Standard: "claude-opus-5", Complex: "claude-opus-6"},
+		}
+
+		var out strings.Builder
+		// when
+		err := EnsureProfile(config.DirsAt(dir), in, &out)
+		// then
+		require.NoError(t, err)
+
+		result, _ := readProfile(t, dir)
+		assert.Equal(t, expected, result.LLM)
+		assert.Equal(t, instructions.KindAgents, result.Instructions)
+		assert.Contains(t, out.String(), `"openai" is not one of`)
+		assert.Contains(t, out.String(), `"bad name" is not a valid answer`)
+		assert.Contains(t, out.String(), `"codex" is not one of`)
+	})
+
+	t.Run("separates the question groups with blank lines", func(t *testing.T) {
+		// given
+		var out strings.Builder
+		// when
+		err := EnsureProfile(config.DirsAt(configDir(t)), strings.NewReader(ollamaAnswers), &out)
+		// then
+		require.NoError(t, err)
+
+		result := out.String()
+		assert.Contains(t, result, "Complex model: Instructions")
+		assert.NotContains(t, result, "Complex model: \n\nInstructions")
+		assert.Contains(t, result, "Instructions [agents, claude]: \nKnowledge base")
+		assert.Contains(t, result, "Knowledge base [yes, no]: \nClassifier provider")
+	})
+
+	t.Run("expands a leading tilde in the knowledge base folder", func(t *testing.T) {
+		// given
+		home := t.TempDir()
+		t.Setenv("HOME", home)
+		require.NoError(t, os.MkdirAll(filepath.Join(home, "wiki"), 0o750))
+
+		dir := configDir(t)
+		in := strings.NewReader("ollama\nqwen3\nqwen3\nqwen3\nclaude\nyes\n~/wiki\nollama\nqwen3\n")
+		// when
+		err := EnsureProfile(config.DirsAt(dir), in, io.Discard)
+		// then
+		require.NoError(t, err)
+
+		result, _ := readProfile(t, dir)
+		assert.Equal(t, filepath.Join(home, "wiki"), result.KBPath)
+	})
+
+	t.Run("asks again for a knowledge base folder that does not exist", func(t *testing.T) {
+		// given
+		kbPath := t.TempDir()
+
+		file := filepath.Join(kbPath, "notafolder")
+		require.NoError(t, os.WriteFile(file, nil, 0o600))
+
+		dir := configDir(t)
+		in := strings.NewReader("ollama\nqwen3\nqwen3\nqwen3\nclaude\nyes\nwiki\n" + filepath.Join(kbPath, "gone") + "\n" + file + "\n" + kbPath + "\nollama\nqwen3\n")
+
+		var out strings.Builder
+		// when
+		err := EnsureProfile(config.DirsAt(dir), in, &out)
+		// then
+		require.NoError(t, err)
+
+		result, _ := readProfile(t, dir)
+		assert.Equal(t, kbPath, result.KBPath)
+		assert.Equal(t, 3, strings.Count(out.String(), "is not an existing folder"))
+	})
+
+	t.Run("writes nothing when an answer cannot be read", func(t *testing.T) {
+		testCases := []struct {
+			name  string
+			input string
+		}{
+			{name: "no answer at all", input: ""},
+			{name: "a provider and nothing more", input: "openrouter\n"},
+			{name: "no knowledge base folder", input: "ollama\nqwen3\nqwen3\nqwen3\nclaude\nyes\n"},
+		}
+
+		for _, testCase := range testCases {
+			t.Run(testCase.name, func(t *testing.T) {
+				// given
+				dir := configDir(t)
+				// when
+				err := EnsureProfile(config.DirsAt(dir), strings.NewReader(testCase.input), io.Discard)
+				// then
+				require.ErrorIs(t, err, ErrNoAnswer)
+				assert.NoFileExists(t, filepath.Join(dir, "default.json"))
+				assert.NoFileExists(t, filepath.Join(dir, "AGENTS.md"))
+			})
+		}
+	})
+
+	t.Run("leaves an existing profile alone", func(t *testing.T) {
 		// given
 		dir := configDir(t)
 		require.NoError(t, os.MkdirAll(dir, 0o750))
 		require.NoError(t, os.WriteFile(filepath.Join(dir, "default.json"), []byte("{}"), 0o600))
-		in := strings.NewReader("ollama\nqwen3\nqwen3\nqwen3\nclaude\nno\nollama\nqwen3\n")
 		// when
-		err := writeProfile(in, io.Discard)
+		err := EnsureProfile(config.DirsAt(dir), strings.NewReader(""), io.Discard)
+		// then
+		require.NoError(t, err)
+		assert.NoFileExists(t, filepath.Join(dir, "AGENTS.md"))
+		assert.NoDirExists(t, filepath.Join(dir, "skills"))
+	})
+
+	t.Run("finishes a setup an earlier run left half done", func(t *testing.T) {
+		// given
+		dir := configDir(t)
+		require.NoError(t, os.MkdirAll(dir, 0o750))
+		// when
+		err := EnsureProfile(config.DirsAt(dir), strings.NewReader(ollamaAnswers), io.Discard)
+		// then
+		require.NoError(t, err)
+		assert.FileExists(t, filepath.Join(dir, "default.json"))
+		assert.FileExists(t, filepath.Join(dir, "AGENTS.md"))
+		assert.DirExists(t, filepath.Join(dir, "skills"))
+	})
+
+	t.Run("keeps an AGENTS.md an earlier run already wrote", func(t *testing.T) {
+		// given
+		dir := configDir(t)
+		require.NoError(t, os.MkdirAll(dir, 0o750))
+		require.NoError(t, os.WriteFile(filepath.Join(dir, "AGENTS.md"), []byte("be terse"), 0o600))
+		// when
+		err := EnsureProfile(config.DirsAt(dir), strings.NewReader(ollamaAnswers), io.Discard)
+		// then
+		require.NoError(t, err)
+
+		content, err := os.ReadFile(filepath.Join(dir, "AGENTS.md"))
+		require.NoError(t, err)
+		assert.Equal(t, "be terse", string(content))
+	})
+
+	t.Run("reports a folder it cannot create", func(t *testing.T) {
+		// given
+		blocked := filepath.Join(t.TempDir(), "blocked")
+		require.NoError(t, os.WriteFile(blocked, nil, 0o600))
+		// when
+		err := EnsureProfile(config.DirsAt(filepath.Join(blocked, "joe")), strings.NewReader(""), io.Discard)
 		// then
 		assert.Error(t, err)
 	})

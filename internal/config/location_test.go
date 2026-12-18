@@ -8,15 +8,15 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestDir(t *testing.T) {
+func TestResolveDirs(t *testing.T) {
 	t.Run("uses XDG_CONFIG_HOME when it is set", func(t *testing.T) {
 		// given
 		t.Setenv("XDG_CONFIG_HOME", "/srv/config")
 		// when
-		result, err := Dir()
+		result, err := ResolveDirs()
 		// then
 		require.NoError(t, err)
-		assert.Equal(t, "/srv/config/joe", result)
+		assert.Equal(t, "/srv/config/joe", result.Config)
 	})
 
 	t.Run("falls back to the home config folder", func(t *testing.T) {
@@ -25,69 +25,38 @@ func TestDir(t *testing.T) {
 		t.Setenv("XDG_CONFIG_HOME", "")
 		t.Setenv("HOME", home)
 		// when
-		result, err := Dir()
+		result, err := ResolveDirs()
 		// then
 		require.NoError(t, err)
-		assert.Equal(t, filepath.Join(home, ".config", "joe"), result)
+		assert.Equal(t, filepath.Join(home, ".config", "joe"), result.Config)
 	})
 }
 
-func TestProfilePath(t *testing.T) {
+func TestDirsAt(t *testing.T) {
+	t.Run("places every folder inside the config folder", func(t *testing.T) {
+		// given
+		root := "/srv/config/joe"
+		expected := Dirs{
+			Config:       root,
+			Skills:       filepath.Join(root, "skills"),
+			CodingSkills: filepath.Join(root, "coding-skills"),
+			Sessions:     filepath.Join(root, "sessions"),
+			Debug:        filepath.Join(root, "debug"),
+		}
+		// when
+		result := DirsAt(root)
+		// then
+		assert.Equal(t, expected, result)
+	})
+}
+
+func TestDirs_Profile(t *testing.T) {
 	t.Run("names the profile's file inside the config folder", func(t *testing.T) {
 		// given
-		dir := configDir(t)
+		dirs := DirsAt("/srv/config/joe")
 		// when
-		result, err := ProfilePath("work")
+		result := dirs.Profile("work")
 		// then
-		require.NoError(t, err)
-		assert.Equal(t, filepath.Join(dir, "work.json"), result)
-	})
-}
-
-func TestSkillsDir(t *testing.T) {
-	t.Run("sits inside the config folder", func(t *testing.T) {
-		// given
-		dir := configDir(t)
-		// when
-		result, err := SkillsDir()
-		// then
-		require.NoError(t, err)
-		assert.Equal(t, filepath.Join(dir, "skills"), result)
-	})
-}
-
-func TestCodingSkillsDir(t *testing.T) {
-	t.Run("sits inside the config folder", func(t *testing.T) {
-		// given
-		dir := configDir(t)
-		// when
-		result, err := CodingSkillsDir()
-		// then
-		require.NoError(t, err)
-		assert.Equal(t, filepath.Join(dir, "coding-skills"), result)
-	})
-}
-
-func TestSessionsDir(t *testing.T) {
-	t.Run("sits inside the config folder", func(t *testing.T) {
-		// given
-		dir := configDir(t)
-		// when
-		result, err := SessionsDir()
-		// then
-		require.NoError(t, err)
-		assert.Equal(t, filepath.Join(dir, "sessions"), result)
-	})
-}
-
-func TestDebugDir(t *testing.T) {
-	t.Run("sits inside the config folder", func(t *testing.T) {
-		// given
-		dir := configDir(t)
-		// when
-		result, err := DebugDir()
-		// then
-		require.NoError(t, err)
-		assert.Equal(t, filepath.Join(dir, "debug"), result)
+		assert.Equal(t, "/srv/config/joe/work.json", result)
 	})
 }

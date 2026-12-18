@@ -5,6 +5,7 @@ import (
 
 	"github.com/jjmrocha/ai-toolkit/llm"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestNewLevels(t *testing.T) {
@@ -12,19 +13,30 @@ func TestNewLevels(t *testing.T) {
 		// given
 		infos := windows{simple: 100_000, standard: 200_000, complex: 400_000}.infos()
 		infos[testModels.Simple].Capabilities = llm.Capabilities{Efforts: []llm.Effort{llm.EffortOff}}
-		// when
-		result := NewLevels(testModels, infos)
-		// then
 		expected := []level{
 			{id: complexLevel, description: complexDescription, model: testModels.Complex, window: 400_000, efforts: []llm.Effort{llm.EffortOff, llm.EffortLow, llm.EffortMedium, llm.EffortMax}},
 			{id: standardLevel, description: standardDescription, model: testModels.Standard, window: 200_000, efforts: []llm.Effort{llm.EffortOff, llm.EffortLow, llm.EffortMedium, llm.EffortMax}},
 			{id: simpleLevel, description: simpleDescription, model: testModels.Simple, window: 100_000, efforts: []llm.Effort{llm.EffortOff}},
 		}
+		// when
+		result, err := NewLevels(t.Context(), infos, testModels)
+		// then
+		require.NoError(t, err)
 		assert.Equal(t, expected, result.levels)
+	})
+
+	t.Run("returns the lookup error when a model is unknown", func(t *testing.T) {
+		// given
+		infos := windows{simple: 100_000, standard: 200_000, complex: 400_000}.infos()
+		delete(infos, testModels.Standard)
+		// when
+		_, err := NewLevels(t.Context(), infos, testModels)
+		// then
+		assert.ErrorIs(t, err, llm.ErrModelNotFound)
 	})
 }
 
-func TestLevelsDefault(t *testing.T) {
+func TestLevels_Default(t *testing.T) {
 	testCases := []struct {
 		name           string
 		capabilities   llm.Capabilities
@@ -40,12 +52,53 @@ func TestLevelsDefault(t *testing.T) {
 			// given
 			infos := windows{simple: 1_000_000, standard: 1_000_000, complex: 1_000_000}.infos()
 			infos[testModels.Standard].Capabilities = testCase.capabilities
-			levels := NewLevels(testModels, infos)
+			levels, err := NewLevels(t.Context(), infos, testModels)
+			require.NoError(t, err)
 			// when
 			model, effort := levels.Default()
 			// then
 			assert.Equal(t, testModels.Standard, model)
 			assert.Equal(t, testCase.expectedEffort, effort)
+		})
+	}
+}
+
+func TestLevels_StatusLine(t *testing.T) {
+	testCases := []struct {
+		name     string
+		sizes    windows
+		tokens   int
+		expected string
+	}{
+		{
+			name:     "shows the three levels and the use of the biggest context window",
+			sizes:    windows{simple: 100_000, standard: 200_000, complex: 400_000},
+			tokens:   50_000,
+			expected: "complex: glm-max · standard: glm-air · simple: glm-flash · ctx: 12%",
+		},
+		{
+			name:     "shows no use before the first reply",
+			sizes:    windows{simple: 100_000, standard: 200_000, complex: 400_000},
+			tokens:   0,
+			expected: "complex: glm-max · standard: glm-air · simple: glm-flash · ctx: 0%",
+		},
+		{
+			name:     "measures the use against the biggest window whatever level holds it",
+			sizes:    windows{simple: 100_000, standard: 500_000, complex: 200_000},
+			tokens:   50_000,
+			expected: "complex: glm-max · standard: glm-air · simple: glm-flash · ctx: 10%",
+		},
+	}
+
+	for _, testCase := range testCases {
+		t.Run(testCase.name, func(t *testing.T) {
+			// given
+			levels, err := NewLevels(t.Context(), testCase.sizes.infos(), testModels)
+			require.NoError(t, err)
+			// when
+			result := levels.StatusLine(testCase.tokens)
+			// then
+			assert.Equal(t, testCase.expected, result)
 		})
 	}
 }

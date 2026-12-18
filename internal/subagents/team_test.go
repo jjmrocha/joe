@@ -12,13 +12,14 @@ import (
 	"github.com/jjmrocha/ai-toolkit/agent"
 	"github.com/jjmrocha/ai-toolkit/decision"
 	"github.com/jjmrocha/ai-toolkit/llm"
-	"github.com/jjmrocha/ai-toolkit/subagent"
 	"github.com/jjmrocha/ai-toolkit/tools"
+	"github.com/jjmrocha/go-algo/fn"
+	"github.com/jjmrocha/joe/internal/agents"
+	"github.com/jjmrocha/joe/internal/agents/explorer"
+	"github.com/jjmrocha/joe/internal/agents/researcher"
+	"github.com/jjmrocha/joe/internal/agents/reviewer"
 	"github.com/jjmrocha/joe/internal/config"
 	"github.com/jjmrocha/joe/internal/instructions"
-	"github.com/jjmrocha/joe/internal/subagents/explorer"
-	"github.com/jjmrocha/joe/internal/subagents/researcher"
-	"github.com/jjmrocha/joe/internal/subagents/reviewer"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -31,24 +32,11 @@ const (
 	testKBPath        = "/srv/wiki"
 	answerReply       = `{"message":{"content":"the answer"},"done":true,"prompt_eval_count":20,"eval_count":10}`
 	modelInfo         = `{"model_info":{"general.architecture":"test","test.context_length":8192}}`
-	explorerLine      = "- explorer:"
-	reviewerLine      = "- reviewer:"
-	researcherLine    = "- researcher:"
-	explorerListed    = explorerLine + " Reads code"
-	reviewerListed    = reviewerLine + " Audits code"
-	researcherListed  = researcherLine + " Searches the web"
+	explorerName      = "explorer"
+	reviewerName      = "reviewer"
+	researcherName    = "researcher"
+	dateTool          = "current_date"
 )
-
-func newConfig(explorerOn, reviewerOn bool) *config.Config {
-	return &config.Config{
-		KBPath: testKBPath,
-		LLM:    config.LLM{Provider: llm.ProviderOllama, Models: config.Models{Simple: "small", Standard: testStandardModel, Complex: "large"}},
-		Subagents: config.Subagents{
-			Explorer: config.Subagent{Enabled: explorerOn},
-			Reviewer: config.Subagent{Enabled: reviewerOn},
-		},
-	}
-}
 
 func newModel(t *testing.T, onChat func()) *llm.LLM {
 	t.Helper()
@@ -73,89 +61,48 @@ func newModel(t *testing.T, onChat func()) *llm.LLM {
 	return model
 }
 
-type fakeExplorer struct {
-	requests []explorer.Request
-	closed   int
-	onChat   func()
+type builds struct {
+	envs   []agents.Env
+	specs  []agents.Spec
+	built  []*agents.Runtime
+	onChat func()
 }
 
-func installFakeExplorer(t *testing.T, err error) *fakeExplorer {
+func (b *builds) closed() []bool {
+	return fn.Map(b.built, func(built *agents.Runtime) bool {
+		_, found := built.ToolBox.Tool(dateTool)
+		return !found
+	})
+}
+
+func fakeBuild(t *testing.T, failures ...error) *builds {
 	t.Helper()
 
-	fake := &fakeExplorer{onChat: func() {}}
+	recorded := &builds{onChat: func() {}}
 
-	previous := registerExplorer
-	t.Cleanup(func() { registerExplorer = previous })
+	previous := buildAgent
+	t.Cleanup(func() { buildAgent = previous })
 
-	registerExplorer = func(_ context.Context, manager *subagent.Manager, r explorer.Request) (func(), error) {
-		fake.requests = append(fake.requests, r)
+	buildAgent = func(_ context.Context, env agents.Env, spec agents.Spec) (*agents.Runtime, error) {
+		index := len(recorded.specs)
+		recorded.envs = append(recorded.envs, env)
+		recorded.specs = append(recorded.specs, spec)
 
-		if err != nil {
-			return nil, err
+		if index < len(failures) && failures[index] != nil {
+			return nil, failures[index]
 		}
 
-		registerFake(t, manager, "explorer", "Reads code", func() { fake.onChat() })
+		fakeEnv := agents.Env{LLM: newModel(t, func() { recorded.onChat() }), Model: "test", Classifier: newClassifier(t)}
 
-		return func() { fake.closed++ }, nil
+		built, err := agents.Build(t.Context(), fakeEnv, agents.Spec{Tools: []agents.ToolSet{agents.Date}})
+		require.NoError(t, err)
+
+		recorded.built = append(recorded.built, built)
+
+		return built, nil
 	}
 
-	return fake
-}
-
-type fakeReviewer struct {
-	requests []reviewer.Request
-	closed   int
-}
-
-func installFakeReviewer(t *testing.T, err error) *fakeReviewer {
-	t.Helper()
-
-	fake := &fakeReviewer{}
-
-	previous := registerReviewer
-	t.Cleanup(func() { registerReviewer = previous })
-
-	registerReviewer = func(_ context.Context, manager *subagent.Manager, r reviewer.Request) (func(), error) {
-		fake.requests = append(fake.requests, r)
-
-		if err != nil {
-			return nil, err
-		}
-
-		registerFake(t, manager, "reviewer", "Audits code", func() {})
-
-		return func() { fake.closed++ }, nil
-	}
-
-	return fake
-}
-
-type fakeResearcher struct {
-	requests []researcher.Request
-	closed   int
-}
-
-func installFakeResearcher(t *testing.T, err error) *fakeResearcher {
-	t.Helper()
-
-	fake := &fakeResearcher{}
-
-	previous := registerResearcher
-	t.Cleanup(func() { registerResearcher = previous })
-
-	registerResearcher = func(_ context.Context, manager *subagent.Manager, r researcher.Request) (func(), error) {
-		fake.requests = append(fake.requests, r)
-
-		if err != nil {
-			return nil, err
-		}
-
-		registerFake(t, manager, "researcher", "Searches the web", func() {})
-
-		return func() { fake.closed++ }, nil
-	}
-
-	return fake
+	return recorded
 }
 
 type fakeProgress struct {
@@ -164,19 +111,8 @@ type fakeProgress struct {
 
 func (f *fakeProgress) SetText(text string) { f.texts = append(f.texts, text) }
 
-func withResearcher(cfg *config.Config) *config.Config {
-	cfg.Subagents.Researcher.Enabled = true
-	return cfg
-}
-
-func registerFake(t *testing.T, manager *subagent.Manager, name, description string, onChat func()) {
-	t.Helper()
-
-	child, err := agent.New(t.Context(), agent.Config{Model: "test"}, newModel(t, onChat))
-	require.NoError(t, err)
-
-	fakeConfig := subagent.Config{Name: name, Description: description, Agent: child}
-	require.NoError(t, manager.Register(fakeConfig))
+func chooseModel(context.Context, []llm.Message, string) agent.Interception {
+	return agent.Interception{Model: testChosenModel}
 }
 
 func newClassifier(t *testing.T) *decision.Decision {
@@ -188,52 +124,66 @@ func newClassifier(t *testing.T) *decision.Decision {
 	return classifier
 }
 
-func chooseModel(context.Context, []llm.Message, string) agent.Interception {
-	return agent.Interception{Model: testChosenModel}
+func newConfig(explorerOn, reviewerOn, researcherOn bool) Config {
+	return Config{
+		Env: agents.Env{RepoPath: testRepoPath, KBPath: testKBPath},
+		Subagents: config.Subagents{
+			Explorer:   config.Subagent{Enabled: explorerOn},
+			Reviewer:   config.Subagent{Enabled: reviewerOn},
+			Researcher: config.Subagent{Enabled: researcherOn},
+		},
+		Progress: &fakeProgress{},
+	}
+}
+
+func runSubagent(t *testing.T, toolBox *tools.ToolBox, name string) {
+	t.Helper()
+
+	call := llm.ToolCall{ID: "1", Name: "subagent", Arguments: map[string]any{"agent": name, "prompt": "find Run"}}
+	_, err := toolBox.Execute(t.Context(), call)
+	require.NoError(t, err)
 }
 
 func TestStart(t *testing.T) {
 	t.Run("adds no subagent tool when no subagent is enabled", func(t *testing.T) {
 		// given
-		fake := installFakeExplorer(t, nil)
-		reviewerFake := installFakeReviewer(t, nil)
-		researcherFake := installFakeResearcher(t, nil)
+		recorded := fakeBuild(t)
 		toolBox := tools.NewToolBox()
 		// when
-		team, err := Start(t.Context(), toolBox, Request{Config: newConfig(false, false), RepoPath: testRepoPath, Progress: &fakeProgress{}})
+		team, err := Start(t.Context(), toolBox, newConfig(false, false, false))
 		// then
 		require.NoError(t, err)
 		require.NotNil(t, team)
 		_, found := toolBox.Tool("subagent")
 		assert.False(t, found)
-		assert.Empty(t, fake.requests)
-		assert.Empty(t, reviewerFake.requests)
-		assert.Empty(t, researcherFake.requests)
+		assert.Empty(t, recorded.specs)
 	})
 
 	t.Run("lists the enabled subagents in the tool's description", func(t *testing.T) {
+		explorerListed := "- explorer: " + explorer.New(explorer.Config{}).Info().Description
+		reviewerListed := "- reviewer: " + reviewer.New(reviewer.Config{}).Info().Description
+		researcherListed := "- researcher: " + researcher.New(researcher.Config{}).Info().Description
+
 		testCases := []struct {
 			name    string
-			config  *config.Config
+			config  Config
 			listed  []string
 			omitted []string
 		}{
-			{name: "explorer", config: newConfig(true, false), listed: []string{explorerListed}, omitted: []string{reviewerLine, researcherLine}},
-			{name: "reviewer", config: newConfig(false, true), listed: []string{reviewerListed}, omitted: []string{explorerLine, researcherLine}},
-			{name: "researcher", config: withResearcher(newConfig(false, false)), listed: []string{researcherListed}, omitted: []string{explorerLine, reviewerLine}},
-			{name: "explorer and reviewer", config: newConfig(true, true), listed: []string{explorerListed, reviewerListed}, omitted: []string{researcherLine}},
-			{name: "all three", config: withResearcher(newConfig(true, true)), listed: []string{explorerListed, reviewerListed, researcherListed}},
+			{name: "explorer", config: newConfig(true, false, false), listed: []string{explorerListed}, omitted: []string{reviewerListed, researcherListed}},
+			{name: "reviewer", config: newConfig(false, true, false), listed: []string{reviewerListed}, omitted: []string{explorerListed, researcherListed}},
+			{name: "researcher", config: newConfig(false, false, true), listed: []string{researcherListed}, omitted: []string{explorerListed, reviewerListed}},
+			{name: "explorer and reviewer", config: newConfig(true, true, false), listed: []string{explorerListed, reviewerListed}, omitted: []string{researcherListed}},
+			{name: "all three", config: newConfig(true, true, true), listed: []string{explorerListed, reviewerListed, researcherListed}},
 		}
 
 		for _, testCase := range testCases {
 			t.Run(testCase.name, func(t *testing.T) {
 				// given
-				installFakeExplorer(t, nil)
-				installFakeReviewer(t, nil)
-				installFakeResearcher(t, nil)
+				fakeBuild(t)
 				toolBox := tools.NewToolBox()
 				// when
-				team, err := Start(t.Context(), toolBox, Request{Config: testCase.config, RepoPath: testRepoPath, Progress: &fakeProgress{}})
+				team, err := Start(t.Context(), toolBox, testCase.config)
 				// then
 				require.NoError(t, err)
 				t.Cleanup(team.Close)
@@ -250,174 +200,144 @@ func TestStart(t *testing.T) {
 		}
 	})
 
-	t.Run("gives the explorer the shared client, the default model and effort, the interceptor, the repository, the knowledge base and the classifier", func(t *testing.T) {
+	t.Run("builds every enabled subagent from the shared environment and its own spec", func(t *testing.T) {
 		// given
-		fake := installFakeExplorer(t, nil)
-		toolBox := tools.NewToolBox()
-		classifier := newClassifier(t)
-		client := newModel(t, func() {})
+		recorded := fakeBuild(t)
+		cfg := newConfig(true, true, true)
+		cfg.Env = agents.Env{
+			Dirs:        config.DirsAt("/home/me/.config/joe"),
+			LLM:         newModel(t, func() {}),
+			Model:       testStandardModel,
+			Effort:      testDefaultEffort,
+			Interceptor: chooseModel,
+			Classifier:  newClassifier(t),
+			RepoPath:    testRepoPath,
+			KBPath:      testKBPath,
+		}
+		expectedSpecs := []agents.Spec{
+			explorer.New(explorer.Config{RepoPath: testRepoPath, KBPath: testKBPath}).Spec(),
+			reviewer.New(reviewer.Config{RepoPath: testRepoPath}).Spec(),
+			researcher.New(researcher.Config{RepoPath: testRepoPath}).Spec(),
+		}
 		// when
-		team, err := Start(t.Context(), toolBox, Request{Config: newConfig(true, false), LLM: client, Model: testStandardModel, Effort: testDefaultEffort, RepoPath: testRepoPath, Classifier: classifier, Interceptor: chooseModel, Progress: &fakeProgress{}})
+		team, err := Start(t.Context(), tools.NewToolBox(), cfg)
 		// then
 		require.NoError(t, err)
 		t.Cleanup(team.Close)
+		assert.Equal(t, expectedSpecs, recorded.specs)
 
-		require.Len(t, fake.requests, 1)
-		result := fake.requests[0]
-		assert.Same(t, client, result.LLM)
-		assert.Equal(t, testStandardModel, result.Model)
-		assert.Equal(t, testDefaultEffort, result.Effort)
-		assert.Equal(t, testChosenModel, result.Interceptor(t.Context(), nil, "task").Model)
-		assert.Equal(t, testRepoPath, result.RepoPath)
-		assert.Equal(t, testKBPath, result.KBPath)
-		assert.Same(t, classifier, result.Classifier)
+		expectedEnv := cfg.Env
+		expectedEnv.Interceptor = nil
+
+		for _, result := range recorded.envs {
+			assert.Equal(t, testChosenModel, result.Interceptor(t.Context(), nil, "task").Model)
+
+			result.Interceptor = nil
+			assert.Equal(t, expectedEnv, result)
+		}
 	})
 
-	t.Run("names the explorer when it cannot be built", func(t *testing.T) {
-		// given
+	t.Run("gives each subagent the prompt built from its tools' instructions", func(t *testing.T) {
+		repoInstructions := []instructions.Block{{Path: "/src/joe/CLAUDE.md", Content: "Do not write comments."}}
+
+		testCases := []struct {
+			name   string
+			config Config
+			member member
+		}{
+			{name: explorerName, config: newConfig(true, false, false), member: explorer.New(explorer.Config{RepoPath: testRepoPath, KBPath: testKBPath})},
+			{name: reviewerName, config: newConfig(false, true, false), member: reviewer.New(reviewer.Config{RepoPath: testRepoPath, RepoInstructions: repoInstructions})},
+			{name: researcherName, config: newConfig(false, false, true), member: researcher.New(researcher.Config{RepoPath: testRepoPath})},
+		}
+
+		for _, testCase := range testCases {
+			t.Run(testCase.name, func(t *testing.T) {
+				// given
+				recorded := fakeBuild(t)
+				toolBox := tools.NewToolBox()
+				cfg := testCase.config
+				cfg.RepoInstructions = repoInstructions
+
+				team, err := Start(t.Context(), toolBox, cfg)
+				require.NoError(t, err)
+				t.Cleanup(team.Close)
+
+				var result []llm.Message
+
+				team.SetDebugger(func(_ string, messages []llm.Message, _ error) { result = messages })
+				// when
+				runSubagent(t, toolBox, testCase.name)
+				// then
+				require.NotEmpty(t, result)
+
+				expected := testCase.member.Prompt(recorded.built[0].ToolInstructions())
+				assert.Equal(t, llm.SystemMessage{Content: expected}, result[0])
+			})
+		}
+	})
+
+	t.Run("names the subagent that cannot be built and closes the ones built before it", func(t *testing.T) {
 		failure := errors.New("no uvx")
-		installFakeExplorer(t, failure)
-		toolBox := tools.NewToolBox()
-		// when
-		_, err := Start(t.Context(), toolBox, Request{Config: newConfig(true, false), RepoPath: testRepoPath, Progress: &fakeProgress{}})
-		// then
-		require.ErrorIs(t, err, failure)
-		assert.Contains(t, err.Error(), "explorer: ")
-		_, found := toolBox.Tool("subagent")
-		assert.False(t, found)
-	})
 
-	t.Run("gives the reviewer the shared client, the default model and effort, the interceptor, the repository, the user's instructions and the classifier", func(t *testing.T) {
-		// given
-		installFakeExplorer(t, nil)
-		fake := installFakeReviewer(t, nil)
-		toolBox := tools.NewToolBox()
-		classifier := newClassifier(t)
-		expected := []instructions.Block{{Path: "/src/joe/CLAUDE.md", Content: "Do not write comments."}}
-		client := newModel(t, func() {})
-		// when
-		team, err := Start(t.Context(), toolBox, Request{
-			Config:           newConfig(false, true),
-			LLM:              client,
-			Model:            testStandardModel,
-			Effort:           testDefaultEffort,
-			RepoPath:         testRepoPath,
-			UserInstructions: expected,
-			Classifier:       classifier,
-			Interceptor:      chooseModel,
-			Progress:         &fakeProgress{},
-		})
-		// then
-		require.NoError(t, err)
-		t.Cleanup(team.Close)
+		testCases := []struct {
+			name           string
+			failures       []error
+			expectedClosed []bool
+		}{
+			{name: explorerName, failures: []error{failure}, expectedClosed: []bool{}},
+			{name: reviewerName, failures: []error{nil, failure}, expectedClosed: []bool{true}},
+			{name: researcherName, failures: []error{nil, nil, failure}, expectedClosed: []bool{true, true}},
+		}
 
-		require.Len(t, fake.requests, 1)
-		result := fake.requests[0]
-		assert.Same(t, client, result.LLM)
-		assert.Equal(t, testStandardModel, result.Model)
-		assert.Equal(t, testDefaultEffort, result.Effort)
-		assert.Equal(t, testChosenModel, result.Interceptor(t.Context(), nil, "task").Model)
-		assert.Equal(t, testRepoPath, result.RepoPath)
-		assert.Equal(t, expected, result.UserInstructions)
-		assert.Same(t, classifier, result.Classifier)
-	})
+		for _, testCase := range testCases {
+			t.Run(testCase.name, func(t *testing.T) {
+				// given
+				recorded := fakeBuild(t, testCase.failures...)
+				toolBox := tools.NewToolBox()
+				// when
+				_, err := Start(t.Context(), toolBox, newConfig(true, true, true))
+				// then
+				require.ErrorIs(t, err, failure)
+				assert.Contains(t, err.Error(), testCase.name+": ")
 
-	t.Run("names the reviewer and closes the explorer when the reviewer cannot be built", func(t *testing.T) {
-		// given
-		explorerFake := installFakeExplorer(t, nil)
-		failure := errors.New("no uvx")
-		installFakeReviewer(t, failure)
-		toolBox := tools.NewToolBox()
-		// when
-		_, err := Start(t.Context(), toolBox, Request{Config: newConfig(true, true), RepoPath: testRepoPath, Progress: &fakeProgress{}})
-		// then
-		require.ErrorIs(t, err, failure)
-		assert.Contains(t, err.Error(), "reviewer: ")
-		assert.Equal(t, 1, explorerFake.closed)
-		_, found := toolBox.Tool("subagent")
-		assert.False(t, found)
-	})
+				assert.Equal(t, testCase.expectedClosed, recorded.closed())
 
-	t.Run("gives the researcher the shared client, the default model and effort, the interceptor, the repository and the classifier", func(t *testing.T) {
-		// given
-		installFakeExplorer(t, nil)
-		installFakeReviewer(t, nil)
-		fake := installFakeResearcher(t, nil)
-		toolBox := tools.NewToolBox()
-		classifier := newClassifier(t)
-		client := newModel(t, func() {})
-		// when
-		team, err := Start(t.Context(), toolBox, Request{Config: withResearcher(newConfig(false, false)), LLM: client, Model: testStandardModel, Effort: testDefaultEffort, RepoPath: testRepoPath, Classifier: classifier, Interceptor: chooseModel, Progress: &fakeProgress{}})
-		// then
-		require.NoError(t, err)
-		t.Cleanup(team.Close)
-
-		require.Len(t, fake.requests, 1)
-		result := fake.requests[0]
-		assert.Same(t, client, result.LLM)
-		assert.Equal(t, testStandardModel, result.Model)
-		assert.Equal(t, testDefaultEffort, result.Effort)
-		assert.Equal(t, testChosenModel, result.Interceptor(t.Context(), nil, "task").Model)
-		assert.Equal(t, testRepoPath, result.RepoPath)
-		assert.Same(t, classifier, result.Classifier)
+				_, found := toolBox.Tool("subagent")
+				assert.False(t, found)
+			})
+		}
 	})
 
 	t.Run("shows each subagent as it starts", func(t *testing.T) {
 		// given
-		installFakeExplorer(t, nil)
-		installFakeReviewer(t, nil)
-		installFakeResearcher(t, nil)
+		fakeBuild(t)
 		line := &fakeProgress{}
-		// when
-		team, err := Start(t.Context(), tools.NewToolBox(), Request{
-			Config:   withResearcher(newConfig(true, true)),
-			RepoPath: testRepoPath,
-			Progress: line,
-		})
-		// then
-		require.NoError(t, err)
-		t.Cleanup(team.Close)
-
+		cfg := newConfig(true, true, true)
+		cfg.Progress = line
 		expected := []string{
 			"Starting subagent explorer…",
 			"Starting subagent reviewer…",
 			"Starting subagent researcher…",
 		}
+		// when
+		team, err := Start(t.Context(), tools.NewToolBox(), cfg)
+		// then
+		require.NoError(t, err)
+		t.Cleanup(team.Close)
 		assert.Equal(t, expected, line.texts)
 	})
 
 	t.Run("shows nothing when no subagent is enabled", func(t *testing.T) {
 		// given
 		line := &fakeProgress{}
+		cfg := newConfig(false, false, false)
+		cfg.Progress = line
 		// when
-		team, err := Start(t.Context(), tools.NewToolBox(), Request{
-			Config:   newConfig(false, false),
-			RepoPath: testRepoPath,
-			Progress: line,
-		})
+		team, err := Start(t.Context(), tools.NewToolBox(), cfg)
 		// then
 		require.NoError(t, err)
 		t.Cleanup(team.Close)
-
 		assert.Empty(t, line.texts)
-	})
-
-	t.Run("names the researcher and closes the others when the researcher cannot be built", func(t *testing.T) {
-		// given
-		explorerFake := installFakeExplorer(t, nil)
-		reviewerFake := installFakeReviewer(t, nil)
-		failure := errors.New("no donsetch")
-		installFakeResearcher(t, failure)
-		toolBox := tools.NewToolBox()
-		// when
-		_, err := Start(t.Context(), toolBox, Request{Config: withResearcher(newConfig(true, true)), RepoPath: testRepoPath, Progress: &fakeProgress{}})
-		// then
-		require.ErrorIs(t, err, failure)
-		assert.Contains(t, err.Error(), "researcher: ")
-		assert.Equal(t, 1, explorerFake.closed)
-		assert.Equal(t, 1, reviewerFake.closed)
-		_, found := toolBox.Tool("subagent")
-		assert.False(t, found)
 	})
 }
 
@@ -430,48 +350,41 @@ func newMainAgent(t *testing.T) *agent.Agent {
 	return mainAgent
 }
 
-func TestTeamChatOption(t *testing.T) {
+func TestTeam_ChatOption(t *testing.T) {
 	t.Run("shows the explorer's progress in the chat while it runs", func(t *testing.T) {
 		// given
-		fake := installFakeExplorer(t, nil)
+		recorded := fakeBuild(t)
 		toolBox := tools.NewToolBox()
 
-		team, err := Start(t.Context(), toolBox, Request{Config: newConfig(true, false), RepoPath: testRepoPath, Progress: &fakeProgress{}})
+		team, err := Start(t.Context(), toolBox, newConfig(true, false, false))
 		require.NoError(t, err)
 		t.Cleanup(team.Close)
 
-		mainAgent := newMainAgent(t)
-		chatCore := chat.New("JOE", mainAgent, team.ChatOption())
+		chatCore := chat.New("JOE", newMainAgent(t), team.ChatOption())
 
-		var seen []string
+		var result []string
 
-		fake.onChat = func() { seen = append(seen, chatCore.Progress().Subagent) }
-		call := llm.ToolCall{ID: "1", Name: "subagent", Arguments: map[string]any{"agent": "explorer", "prompt": "find Run"}}
+		recorded.onChat = func() { result = append(result, chatCore.Progress().Subagent) }
 		// when
-		_, err = toolBox.Execute(t.Context(), call)
+		runSubagent(t, toolBox, explorerName)
 		// then
-		require.NoError(t, err)
-		require.Len(t, seen, 1)
-		assert.NotEmpty(t, seen[0])
+		require.Len(t, result, 1)
+		assert.NotEmpty(t, result[0])
 		assert.Empty(t, chatCore.Progress().Subagent)
 	})
 
 	t.Run("leaves the chat without a subagent line when no subagent is enabled", func(t *testing.T) {
 		// given
-		installFakeExplorer(t, nil)
+		fakeBuild(t)
 
-		team, err := Start(t.Context(), tools.NewToolBox(), Request{Config: newConfig(false, false), RepoPath: testRepoPath, Progress: &fakeProgress{}})
+		team, err := Start(t.Context(), tools.NewToolBox(), newConfig(false, false, false))
 		require.NoError(t, err)
-
-		mainAgent := newMainAgent(t)
 		// when
-		chatCore := chat.New("JOE", mainAgent, team.ChatOption())
+		chatCore := chat.New("JOE", newMainAgent(t), team.ChatOption())
 		// then
 		assert.Empty(t, chatCore.Progress().Subagent)
 	})
 }
-
-const explorerName = "explorer"
 
 type debuggedRun struct {
 	agentName   string
@@ -479,13 +392,13 @@ type debuggedRun struct {
 	err         error
 }
 
-func TestTeamSetDebugger(t *testing.T) {
+func TestTeam_SetDebugger(t *testing.T) {
 	t.Run("gives the debugger each run of an enabled subagent", func(t *testing.T) {
 		// given
-		installFakeExplorer(t, nil)
+		fakeBuild(t)
 		toolBox := tools.NewToolBox()
 
-		team, err := Start(t.Context(), toolBox, Request{Config: newConfig(true, false), RepoPath: testRepoPath, Progress: &fakeProgress{}})
+		team, err := Start(t.Context(), toolBox, newConfig(true, false, false))
 		require.NoError(t, err)
 		t.Cleanup(team.Close)
 
@@ -494,19 +407,16 @@ func TestTeamSetDebugger(t *testing.T) {
 		team.SetDebugger(func(agentName string, messages []llm.Message, err error) {
 			result = append(result, debuggedRun{agentName: agentName, hasMessages: len(messages) > 0, err: err})
 		})
-
-		call := llm.ToolCall{ID: "1", Name: "subagent", Arguments: map[string]any{"agent": explorerName, "prompt": "find Run"}}
-		// when
-		_, err = toolBox.Execute(t.Context(), call)
-		// then
-		require.NoError(t, err)
 		expected := []debuggedRun{{agentName: explorerName, hasMessages: true}}
+		// when
+		runSubagent(t, toolBox, explorerName)
+		// then
 		assert.Equal(t, expected, result)
 	})
 
 	t.Run("does nothing when no subagent is enabled", func(t *testing.T) {
 		// given
-		team, err := Start(t.Context(), tools.NewToolBox(), Request{Config: newConfig(false, false), RepoPath: testRepoPath, Progress: &fakeProgress{}})
+		team, err := Start(t.Context(), tools.NewToolBox(), newConfig(false, false, false))
 		require.NoError(t, err)
 		// when
 		setDebugger := func() { team.SetDebugger(func(string, []llm.Message, error) {}) }
@@ -515,33 +425,34 @@ func TestTeamSetDebugger(t *testing.T) {
 	})
 }
 
-func TestTeamClose(t *testing.T) {
-	t.Run("removes the subagent tool and closes the explorer", func(t *testing.T) {
+func TestTeam_Close(t *testing.T) {
+	t.Run("removes the subagent tool and closes the explorer's tools", func(t *testing.T) {
 		// given
-		fake := installFakeExplorer(t, nil)
+		recorded := fakeBuild(t)
 		toolBox := tools.NewToolBox()
 
-		team, err := Start(t.Context(), toolBox, Request{Config: newConfig(true, false), RepoPath: testRepoPath, Progress: &fakeProgress{}})
+		team, err := Start(t.Context(), toolBox, newConfig(true, false, false))
 		require.NoError(t, err)
 		// when
 		team.Close()
 		// then
 		_, found := toolBox.Tool("subagent")
 		assert.False(t, found)
-		assert.Equal(t, 1, fake.closed)
+		assert.Equal(t, []bool{true}, recorded.closed())
 	})
 
 	t.Run("does nothing when called again", func(t *testing.T) {
 		// given
-		fake := installFakeExplorer(t, nil)
+		recorded := fakeBuild(t)
 
-		team, err := Start(t.Context(), tools.NewToolBox(), Request{Config: newConfig(true, false), RepoPath: testRepoPath, Progress: &fakeProgress{}})
+		team, err := Start(t.Context(), tools.NewToolBox(), newConfig(true, false, false))
 		require.NoError(t, err)
 
 		team.Close()
 		// when
-		team.Close()
+		closeAgain := team.Close
 		// then
-		assert.Equal(t, 1, fake.closed)
+		assert.NotPanics(t, closeAgain)
+		assert.Equal(t, []bool{true}, recorded.closed())
 	})
 }

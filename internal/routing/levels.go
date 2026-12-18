@@ -1,6 +1,8 @@
 package routing
 
 import (
+	"context"
+	"fmt"
 	"slices"
 
 	"github.com/jjmrocha/ai-toolkit/decision"
@@ -55,12 +57,27 @@ type Levels struct {
 	levels []level
 }
 
-func NewLevels(models config.Models, infos map[string]*llm.ModelInfo) Levels {
-	return Levels{levels: []level{
-		newLevel(complexLevel, complexDescription, infos[models.Complex]),
-		newLevel(standardLevel, standardDescription, infos[models.Standard]),
-		newLevel(simpleLevel, simpleDescription, infos[models.Simple]),
-	}}
+type ModelLookup interface {
+	ModelInfo(ctx context.Context, model string) (llm.ModelInfo, error)
+}
+
+func NewLevels(ctx context.Context, lookup ModelLookup, models config.Models) (Levels, error) {
+	var result Levels
+
+	for _, definition := range []struct{ id, description, model string }{
+		{id: complexLevel, description: complexDescription, model: models.Complex},
+		{id: standardLevel, description: standardDescription, model: models.Standard},
+		{id: simpleLevel, description: simpleDescription, model: models.Simple},
+	} {
+		info, err := lookup.ModelInfo(ctx, definition.model)
+		if err != nil {
+			return Levels{}, err
+		}
+
+		result.levels = append(result.levels, newLevel(definition.id, definition.description, info))
+	}
+
+	return result, nil
 }
 
 func (l Levels) Default() (model string, effort llm.Effort) {
@@ -69,7 +86,19 @@ func (l Levels) Default() (model string, effort llm.Effort) {
 	return standard.model, acceptedEffort(llm.EffortMedium, standard.efforts)
 }
 
-func newLevel(id, description string, info *llm.ModelInfo) level {
+func (l Levels) StatusLine(tokens int) string {
+	models := fmt.Sprintf("complex: %s · standard: %s · simple: %s", l.model(complexLevel), l.model(standardLevel), l.model(simpleLevel))
+
+	percent := float64(tokens) * 100 / float64(largestWindow(l.levels).window)
+
+	return fmt.Sprintf("%s · ctx: %.0f%%", models, percent)
+}
+
+func (l Levels) model(id string) string {
+	return pickLevel(id, l.levels).model
+}
+
+func newLevel(id, description string, info llm.ModelInfo) level {
 	return level{
 		id:          id,
 		description: description,

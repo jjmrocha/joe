@@ -3,9 +3,9 @@ package routing
 import (
 	"strings"
 
-	toolkitskills "github.com/jjmrocha/ai-toolkit/skills"
+	"github.com/jjmrocha/ai-toolkit/skills"
 	"github.com/jjmrocha/go-algo/fn"
-	"github.com/jjmrocha/joe/internal/skills"
+	"github.com/jjmrocha/joe/internal/skillset"
 )
 
 const (
@@ -72,19 +72,19 @@ type route struct {
 }
 
 var routes = []route{
-	{id: kbWriteRoute, wants: "The knowledge base written to or audited — ingest, update, lint, write a manual", load: skills.KnowledgeBase, needKB: true},
-	{id: findingsRoute, wants: "Findings already reported worked through one at a time — an analyze-code report, PR review comments, an audit or issue list", load: skills.AddressingFindings},
-	{id: reviewRoute, wants: "A review of existing code — a diff, branch, PR, module; quality, security, tech debt", load: skills.AnalyzeCode},
-	{id: manualTestingRoute, wants: "To be guided through testing a change by hand on a local or staging environment", load: skills.GuidingManualTesting},
-	{id: styleRoute, wants: "Style, formatting or naming checked, or a style question answered", load: skills.StyleChecker},
-	{id: testsOnlyRoute, wants: `Tests added to existing code, with no production change — "write tests for X", "cover this edge case"`, load: skills.WritingUnitTests},
-	{id: brokenRoute, wants: `Something broken fixed or explained — bug, failing test, crash, vulnerability, CI or build failure — even when asked as "why does X fail?"`, load: skills.UsingSoftwareSpecialists},
-	{id: planChangeRoute, wants: "An existing plan file changed", load: skills.Brainstorm},
-	{id: planImplementRoute, wants: `An existing plan implemented — "implement plans/X.md"`, load: skills.UsingSoftwareSpecialists},
-	{id: newCapabilityRoute, wants: "A new capability, a change callers will see, or a restructuring — feature, new or widened interface, flag, contract change, refactor, migration — however precisely the user specified it", load: skills.Brainstorm},
-	{id: otherChangeRoute, wants: "Any other code change — perf tuning, dependency bump", load: skills.UsingSoftwareSpecialists},
-	{id: codebaseAnswerRoute, wants: "An answer about this code base or what is documented about it, plans included", load: skills.Research},
-	{id: outsideAnswerRoute, wants: `An answer from outside this code base — best practice, library choice, "is X true?"`, load: skills.UsingSoftwareSpecialists},
+	{id: kbWriteRoute, wants: "The knowledge base written to or audited — ingest, update, lint, write a manual", load: skillset.KnowledgeBase, needKB: true},
+	{id: findingsRoute, wants: "Findings already reported worked through one at a time — an analyze-code report, PR review comments, an audit or issue list", load: skillset.AddressingFindings},
+	{id: reviewRoute, wants: "A review of existing code — a diff, branch, PR, module; quality, security, tech debt", load: skillset.AnalyzeCode},
+	{id: manualTestingRoute, wants: "To be guided through testing a change by hand on a local or staging environment", load: skillset.GuidingManualTesting},
+	{id: styleRoute, wants: "Style, formatting or naming checked, or a style question answered", load: skillset.StyleChecker},
+	{id: testsOnlyRoute, wants: `Tests added to existing code, with no production change — "write tests for X", "cover this edge case"`, load: skillset.WritingUnitTests},
+	{id: brokenRoute, wants: `Something broken fixed or explained — bug, failing test, crash, vulnerability, CI or build failure — even when asked as "why does X fail?"`, load: skillset.UsingSoftwareSpecialists},
+	{id: planChangeRoute, wants: "An existing plan file changed", load: skillset.Brainstorm},
+	{id: planImplementRoute, wants: `An existing plan implemented — "implement plans/X.md"`, load: skillset.UsingSoftwareSpecialists},
+	{id: newCapabilityRoute, wants: "A new capability, a change callers will see, or a restructuring — feature, new or widened interface, flag, contract change, refactor, migration — however precisely the user specified it", load: skillset.Brainstorm},
+	{id: otherChangeRoute, wants: "Any other code change — perf tuning, dependency bump", load: skillset.UsingSoftwareSpecialists},
+	{id: codebaseAnswerRoute, wants: "An answer about this code base or what is documented about it, plans included", load: skillset.Research},
+	{id: outsideAnswerRoute, wants: `An answer from outside this code base — best practice, library choice, "is X true?"`, load: skillset.UsingSoftwareSpecialists},
 }
 
 type example struct {
@@ -123,7 +123,7 @@ var examples = []example{
 	{message: `"Rename cfg to conf in config.go"`, option: noneOption},
 }
 
-func buildOptions(skillCollection *toolkitskills.Collection, userSkills []string, withKB bool) map[string]option {
+func buildOptions(skillCollection *skills.Collection, withKB bool) map[string]option {
 	options := map[string]option{noneOption: {description: noneDescription}}
 
 	for _, row := range routes {
@@ -132,13 +132,17 @@ func buildOptions(skillCollection *toolkitskills.Collection, userSkills []string
 		}
 	}
 
-	for _, name := range userSkills {
+	for _, name := range userSkills(skillCollection) {
 		if description, found := skillCollection.Description(name); found {
 			options[name] = option{skill: name, description: description}
 		}
 	}
 
 	return options
+}
+
+func userSkills(skillCollection *skills.Collection) []string {
+	return fn.Filter(skillCollection.Skills(), func(name string) bool { return !skillset.IsBuiltIn(name) })
 }
 
 func descriptions(options map[string]option) map[string]string {

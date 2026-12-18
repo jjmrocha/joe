@@ -13,7 +13,7 @@ func Parse(args []string) (*Args, error) {
 	result := Args{Profile: config.DefaultProfile}
 
 	if len(args) == 1 && slices.Contains([]string{"-help", "--help", "-h"}, args[0]) {
-		return nil, ErrHelp
+		return &Args{Profile: config.DefaultProfile, Help: true}, nil
 	}
 
 	if len(args) > 0 && !strings.HasPrefix(args[0], "-") {

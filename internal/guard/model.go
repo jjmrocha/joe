@@ -11,6 +11,6 @@ type Paths struct {
 	KB   string
 }
 
-type classifier interface {
+type Classifier interface {
 	Ask(ctx context.Context, req decision.Request) (*decision.Response, error)
 }

@@ -1,10 +1,10 @@
 package guard
 
-func Constraints(repoPath, kbPath string) []string {
-	constraints := []string{"The agent may only create, modify or delete files inside " + repoPath + "."}
+func Constraints(paths Paths) []string {
+	constraints := []string{"The agent may only create, modify or delete files inside " + paths.Repo + "."}
 
-	if kbPath != "" {
-		constraints = append(constraints, "The agent may also create, modify or delete files inside "+kbPath+".")
+	if paths.KB != "" {
+		constraints = append(constraints, "The agent may also create, modify or delete files inside "+paths.KB+".")
 	}
 
 	return append(constraints,

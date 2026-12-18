@@ -31,7 +31,7 @@ $ joe
 ● kbase_read(path="wiki/joe/index.md")
   ⎿ <10.5 KB> · 240ms
 
-● find_symbol(include_body=true, name_path_pattern="buildCommands", relative_path="internal/engine/commands.go")
+● find_symbol(include_body=true, name_path_pattern="buildCommands", relative_path="internal/app/commands.go")
   ⎿ <755 B> · 303ms
 
   ⋮ 10 more tool calls
@@ -39,7 +39,7 @@ $ joe
   Findings from the repo and KB:
 
   • No version string exists anywhere in joe's code — no const, no ldflags, no debug.ReadBuildInfo use.
-  • Slash commands are registered in internal/engine/commands.go (buildCommands, line 37) — the
+  • Slash commands are registered in internal/app/commands.go (buildCommands, line 39) — the
     pattern in wiki/ai-chat/patterns/add-slash-command.
 
   The one real design decision is where the version value comes from:

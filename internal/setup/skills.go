@@ -16,21 +16,20 @@ const skillsVersion = "v0.6.0"
 
 var skillsRepo = "https://github.com/jjmrocha/coding-skills.git"
 
-func createSkillsDir() error {
-	dir, err := config.SkillsDir()
+func SyncSkills(ctx context.Context, dirs config.Dirs, out io.Writer) error {
+	found, err := exists(dirs.CodingSkills)
 	if err != nil {
 		return err
 	}
 
-	return os.MkdirAll(dir, 0o750)
-}
-
-func cloneSkills(ctx context.Context, out io.Writer) error {
-	target, err := config.CodingSkillsDir()
-	if err != nil {
-		return fmt.Errorf("clone skills: %w", err)
+	if !found {
+		return cloneSkills(ctx, dirs.CodingSkills, out)
 	}
 
+	return updateSkills(ctx, dirs.CodingSkills, out)
+}
+
+func cloneSkills(ctx context.Context, target string, out io.Writer) error {
 	_, _ = fmt.Fprintf(out, "Cloning skills from %s …\n", skillsRepo)
 
 	tmp, err := os.MkdirTemp(filepath.Dir(target), "coding-skills.tmp-")
@@ -53,12 +52,7 @@ func cloneSkills(ctx context.Context, out io.Writer) error {
 	return nil
 }
 
-func updateSkills(ctx context.Context, out io.Writer) error {
-	target, err := config.CodingSkillsDir()
-	if err != nil {
-		return fmt.Errorf("update skills: %w", err)
-	}
-
+func updateSkills(ctx context.Context, target string, out io.Writer) error {
 	if onPinnedVersion(ctx, target) {
 		return nil
 	}

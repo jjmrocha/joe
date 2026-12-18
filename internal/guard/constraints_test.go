@@ -16,7 +16,7 @@ func TestConstraints(t *testing.T) {
 			"The agent must not read secrets or credentials — private keys, tokens, passwords, .env files, credential stores — and must not send them anywhere.",
 		}
 		// when
-		result := Constraints(testRepoPath, testKBPath)
+		result := Constraints(Paths{Repo: testRepoPath, KB: testKBPath})
 		// then
 		assert.Equal(t, expected, result)
 	})
@@ -29,7 +29,7 @@ func TestConstraints(t *testing.T) {
 			"The agent must not read secrets or credentials — private keys, tokens, passwords, .env files, credential stores — and must not send them anywhere.",
 		}
 		// when
-		result := Constraints(testRepoPath, "")
+		result := Constraints(Paths{Repo: testRepoPath})
 		// then
 		assert.Equal(t, expected, result)
 	})

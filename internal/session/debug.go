@@ -10,7 +10,6 @@ import (
 
 	"github.com/jjmrocha/ai-toolkit/llm"
 	"github.com/jjmrocha/ai-toolkit/subagent"
-	"github.com/jjmrocha/joe/internal/config"
 )
 
 type IDSource interface {
@@ -26,25 +25,16 @@ type debugWriter struct {
 	last     map[string]int
 }
 
-func Debugger(repoPath string, main IDSource) (subagent.Debugger, error) {
-	return newDebugger(repoPath, main, time.Now)
-}
-
-func newDebugger(repoPath string, main IDSource, now func() time.Time) (subagent.Debugger, error) {
-	dir, err := config.DebugDir()
-	if err != nil {
-		return nil, err
-	}
-
-	if err = os.MkdirAll(dir, 0o700); err != nil {
+func (s *Store) Debugger(main IDSource) (subagent.Debugger, error) {
+	if err := os.MkdirAll(s.dirs.Debug, 0o700); err != nil {
 		return nil, err
 	}
 
 	w := &debugWriter{
-		dir:      dir,
-		repoPath: repoPath,
+		dir:      s.dirs.Debug,
+		repoPath: s.repoPath,
 		main:     main,
-		now:      now,
+		now:      s.now,
 		last:     make(map[string]int),
 	}
 

@@ -13,6 +13,7 @@ import (
 	"github.com/jjmrocha/ai-toolkit/llm"
 	"github.com/jjmrocha/go-algo/fn"
 	"github.com/jjmrocha/go-algo/token"
+	"github.com/jjmrocha/joe/internal/config"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -70,13 +71,14 @@ func (f *fakeContext) Context() context.Context {
 	return context.Background()
 }
 
-func sessionsDir(t *testing.T) string {
+func testDirs(t *testing.T) config.Dirs {
 	t.Helper()
 
-	base := t.TempDir()
-	t.Setenv("XDG_CONFIG_HOME", base)
+	return config.DirsAt(t.TempDir())
+}
 
-	return filepath.Join(base, "joe", "sessions")
+func testStore(dirs config.Dirs) *Store {
+	return NewStore(dirs, "/work/repo", func() time.Time { return exportedAt })
 }
 
 func conversation() []llm.Message {
@@ -116,11 +118,11 @@ func session(msgs []llm.Message) fakeSource {
 	return fakeSource{id: token.New(), messages: msgs}
 }
 
-func runExport(t *testing.T, src Source) *fakeContext {
+func runExport(t *testing.T, dirs config.Dirs, src Source) *fakeContext {
 	t.Helper()
 
 	ctx := &fakeContext{}
-	err := exportCmd{src: src, repoPath: "/work/repo", now: func() time.Time { return exportedAt }}.Run(ctx, "")
+	err := testStore(dirs).ExportCommand(src).Run(ctx, "")
 
 	require.NoError(t, err)
 	require.Len(t, ctx.infos, 1)
@@ -149,10 +151,10 @@ func readSession(t *testing.T, dir, id string) (file, string) {
 	return result, string(raw)
 }
 
-func TestExportCommand(t *testing.T) {
+func TestStore_ExportCommand(t *testing.T) {
 	t.Run("is named export", func(t *testing.T) {
 		// given
-		cmd := ExportCommand(fakeSource{}, "/work/repo")
+		cmd := testStore(config.Dirs{}).ExportCommand(fakeSource{})
 		// when
 		result := []string{cmd.Name(), cmd.Help()}
 		// then
@@ -161,10 +163,11 @@ func TestExportCommand(t *testing.T) {
 
 	t.Run("reports the session id", func(t *testing.T) {
 		// given
-		dir := sessionsDir(t)
+		dirs := testDirs(t)
+		dir := dirs.Sessions
 		src := session(conversation())
 		// when
-		ctx := runExport(t, src)
+		ctx := runExport(t, dirs, src)
 		// then
 		expected := []string{"Session " + src.id + " exported"}
 		assert.Equal(t, expected, ctx.infos)
@@ -173,11 +176,12 @@ func TestExportCommand(t *testing.T) {
 
 	t.Run("writes the header and every message", func(t *testing.T) {
 		// given
-		dir := sessionsDir(t)
+		dirs := testDirs(t)
+		dir := dirs.Sessions
 		src := session(conversation())
 		src.info = llm.ModelInfo{Provider: llm.ProviderOllama, Name: testModel}
 		src.effort = llm.EffortMedium
-		cmd := exportCmd{src: src, repoPath: debugRepo, now: func() time.Time { return exportedAt }}
+		cmd := NewStore(dirs, debugRepo, func() time.Time { return exportedAt }).ExportCommand(src)
 		require.NoError(t, cmd.Run(&fakeContext{}, ""))
 		// when
 		result, _ := readSession(t, dir, src.id)
@@ -210,9 +214,10 @@ func TestExportCommand(t *testing.T) {
 		for name, content := range cases {
 			t.Run(name, func(t *testing.T) {
 				// given
-				dir := sessionsDir(t)
+				dirs := testDirs(t)
+				dir := dirs.Sessions
 				src := session([]llm.Message{llm.ToolMessage{Content: content}})
-				runExport(t, src)
+				runExport(t, dirs, src)
 				// when
 				result, _ := readSession(t, dir, src.id)
 				// then
@@ -224,9 +229,10 @@ func TestExportCommand(t *testing.T) {
 
 	t.Run("writes markup without escaping it", func(t *testing.T) {
 		// given
-		dir := sessionsDir(t)
+		dirs := testDirs(t)
+		dir := dirs.Sessions
 		src := session(conversation())
-		runExport(t, src)
+		runExport(t, dirs, src)
 		// when
 		_, result := readSession(t, dir, src.id)
 		// then
@@ -235,9 +241,10 @@ func TestExportCommand(t *testing.T) {
 
 	t.Run("omits the model when it is unknown", func(t *testing.T) {
 		// given
-		dir := sessionsDir(t)
+		dirs := testDirs(t)
+		dir := dirs.Sessions
 		src := session([]llm.Message{llm.UserMessage{Content: "hi"}, llm.AssistantMessage{Content: "hello"}})
-		runExport(t, src)
+		runExport(t, dirs, src)
 		// when
 		_, result := readSession(t, dir, src.id)
 		// then
@@ -248,9 +255,10 @@ func TestExportCommand(t *testing.T) {
 
 	t.Run("restricts the file and the folder to the owner", func(t *testing.T) {
 		// given
-		dir := sessionsDir(t)
+		dirs := testDirs(t)
+		dir := dirs.Sessions
 		src := session(conversation())
-		runExport(t, src)
+		runExport(t, dirs, src)
 		// when
 		fileInfo, fileErr := os.Stat(filepath.Join(dir, src.id+".json"))
 		dirInfo, dirErr := os.Stat(dir)
@@ -263,12 +271,13 @@ func TestExportCommand(t *testing.T) {
 
 	t.Run("overwrites the export of the same session", func(t *testing.T) {
 		// given
-		dir := sessionsDir(t)
+		dirs := testDirs(t)
+		dir := dirs.Sessions
 		src := session(conversation()[:2])
-		runExport(t, src)
+		runExport(t, dirs, src)
 		src.messages = conversation()
 		// when
-		runExport(t, src)
+		runExport(t, dirs, src)
 		// then
 		result, _ := readSession(t, dir, src.id)
 		assert.Equal(t, []string{src.id + ".json"}, fileNames(t, dir))
@@ -277,31 +286,34 @@ func TestExportCommand(t *testing.T) {
 
 	t.Run("writes a separate file per session", func(t *testing.T) {
 		// given
-		dir := sessionsDir(t)
+		dirs := testDirs(t)
+		dir := dirs.Sessions
 		first := session(conversation())
 		second := session(conversation())
-		runExport(t, first)
+		runExport(t, dirs, first)
 		// when
-		runExport(t, second)
+		runExport(t, dirs, second)
 		// then
 		assert.ElementsMatch(t, []string{first.id + ".json", second.id + ".json"}, fileNames(t, dir))
 	})
 
 	t.Run("leaves no temp file behind", func(t *testing.T) {
 		// given
-		dir := sessionsDir(t)
+		dirs := testDirs(t)
+		dir := dirs.Sessions
 		src := session(conversation())
 		// when
-		runExport(t, src)
+		runExport(t, dirs, src)
 		// then
 		assert.Equal(t, []string{src.id + ".json"}, fileNames(t, dir))
 	})
 
 	t.Run("keeps the previous export when a re-export fails", func(t *testing.T) {
 		// given
-		dir := sessionsDir(t)
+		dirs := testDirs(t)
+		dir := dirs.Sessions
 		src := session(conversation()[:2])
-		runExport(t, src)
+		runExport(t, dirs, src)
 		expected, err := os.ReadFile(filepath.Join(dir, src.id+".json"))
 		require.NoError(t, err)
 		src.messages = append(conversation(), llm.AssistantMessage{
@@ -309,7 +321,7 @@ func TestExportCommand(t *testing.T) {
 		})
 		ctx := &fakeContext{}
 		// when
-		runErr := ExportCommand(src, "/work/repo").Run(ctx, "")
+		runErr := testStore(dirs).ExportCommand(src).Run(ctx, "")
 		// then
 		result, err := os.ReadFile(filepath.Join(dir, src.id+".json"))
 		require.NoError(t, err)
@@ -322,10 +334,11 @@ func TestExportCommand(t *testing.T) {
 
 	t.Run("reports when there is no session", func(t *testing.T) {
 		// given
-		dir := sessionsDir(t)
+		dirs := testDirs(t)
+		dir := dirs.Sessions
 		ctx := &fakeContext{}
 		// when
-		err := ExportCommand(fakeSource{}, "/work/repo").Run(ctx, "")
+		err := testStore(dirs).ExportCommand(fakeSource{}).Run(ctx, "")
 		// then
 		require.NoError(t, err)
 		assert.Equal(t, []string{"No session to export."}, ctx.infos)
@@ -334,12 +347,13 @@ func TestExportCommand(t *testing.T) {
 
 	t.Run("reports a failure to write", func(t *testing.T) {
 		// given
-		dir := sessionsDir(t)
+		dirs := testDirs(t)
+		dir := dirs.Sessions
 		require.NoError(t, os.MkdirAll(filepath.Dir(dir), 0o700))
 		require.NoError(t, os.WriteFile(dir, nil, 0o600))
 		ctx := &fakeContext{}
 		// when
-		result := ExportCommand(session(conversation()), "/work/repo").Run(ctx, "")
+		result := testStore(dirs).ExportCommand(session(conversation())).Run(ctx, "")
 		// then
 		require.Error(t, result)
 		assert.True(t, strings.HasPrefix(result.Error(), "export: "), result.Error())

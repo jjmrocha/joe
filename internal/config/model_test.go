@@ -50,7 +50,7 @@ func mustLoad(t *testing.T, content string) *Config {
 	dir := configDir(t)
 	writeProfile(t, dir, "local", content)
 
-	config, err := Load("local")
+	config, err := Load(DirsAt(dir), "local")
 	require.NoError(t, err)
 
 	return config
@@ -64,7 +64,7 @@ func TestLLMConfig(t *testing.T) {
 		dir := configDir(t)
 		writeProfile(t, dir, "local", validProfile())
 
-		config, err := Load("local")
+		config, err := Load(DirsAt(dir), "local")
 		require.NoError(t, err)
 		expected := llm.Config{Provider: llm.ProviderOpenRouter, APIKey: "sk-test"}
 		// when

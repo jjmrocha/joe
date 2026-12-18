@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/jjmrocha/ai-toolkit/subagent"
+	"github.com/jjmrocha/joe/internal/config"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -23,19 +24,10 @@ const (
 
 var finishedAt = time.Date(2026, time.November, 4, 15, 30, 12, 700_000_000, time.FixedZone("WET", 0))
 
-func debugDir(t *testing.T) string {
+func newTestDebugger(t *testing.T, dirs config.Dirs, main IDSource) subagent.Debugger {
 	t.Helper()
 
-	base := t.TempDir()
-	t.Setenv("XDG_CONFIG_HOME", base)
-
-	return filepath.Join(base, "joe", "debug")
-}
-
-func newTestDebugger(t *testing.T, main IDSource) subagent.Debugger {
-	t.Helper()
-
-	result, err := newDebugger(debugRepo, main, func() time.Time { return finishedAt })
+	result, err := NewStore(dirs, debugRepo, func() time.Time { return finishedAt }).Debugger(main)
 	require.NoError(t, err)
 
 	return result
@@ -57,13 +49,14 @@ func readDebugRun(t *testing.T, path string) (debugRun, string) {
 	return result, string(raw)
 }
 
-func TestDebugger(t *testing.T) {
+func TestStore_Debugger(t *testing.T) {
 	t.Run("creates the debug folder", func(t *testing.T) {
 		// given
-		dir := debugDir(t)
+		dirs := testDirs(t)
+		dir := dirs.Debug
 		src := session(nil)
 		// when
-		_, err := Debugger(debugRepo, &src)
+		_, err := NewStore(dirs, debugRepo, time.Now).Debugger(&src)
 		// then
 		require.NoError(t, err)
 		assert.DirExists(t, dir)
@@ -73,10 +66,10 @@ func TestDebugger(t *testing.T) {
 		// given
 		base := filepath.Join(t.TempDir(), "not-a-folder")
 		require.NoError(t, os.WriteFile(base, nil, 0o600))
-		t.Setenv("XDG_CONFIG_HOME", base)
+		dirs := config.DirsAt(base)
 		src := session(nil)
 		// when
-		result, err := Debugger(debugRepo, &src)
+		result, err := NewStore(dirs, debugRepo, time.Now).Debugger(&src)
 		// then
 		require.Error(t, err)
 		assert.Nil(t, result)
@@ -84,9 +77,10 @@ func TestDebugger(t *testing.T) {
 
 	t.Run("writes a successful run with every field and no error", func(t *testing.T) {
 		// given
-		dir := debugDir(t)
+		dirs := testDirs(t)
+		dir := dirs.Debug
 		src := session(nil)
-		debugger := newTestDebugger(t, &src)
+		debugger := newTestDebugger(t, dirs, &src)
 		// when
 		debugger(explorer, conversation(), nil)
 		// then
@@ -105,9 +99,10 @@ func TestDebugger(t *testing.T) {
 
 	t.Run("writes the error of a failed run", func(t *testing.T) {
 		// given
-		dir := debugDir(t)
+		dirs := testDirs(t)
+		dir := dirs.Debug
 		src := session(nil)
-		debugger := newTestDebugger(t, &src)
+		debugger := newTestDebugger(t, dirs, &src)
 		// when
 		debugger(explorer, conversation()[:2], errors.New("agent: max iterations reached"))
 		// then
@@ -118,9 +113,10 @@ func TestDebugger(t *testing.T) {
 
 	t.Run("numbers the runs of one session in order", func(t *testing.T) {
 		// given
-		dir := debugDir(t)
+		dirs := testDirs(t)
+		dir := dirs.Debug
 		src := session(nil)
-		debugger := newTestDebugger(t, &src)
+		debugger := newTestDebugger(t, dirs, &src)
 		debugger(explorer, conversation(), nil)
 		// when
 		debugger(reviewer, conversation(), nil)
@@ -131,10 +127,11 @@ func TestDebugger(t *testing.T) {
 
 	t.Run("starts again at 001 for a new session id", func(t *testing.T) {
 		// given
-		dir := debugDir(t)
+		dirs := testDirs(t)
+		dir := dirs.Debug
 		src := session(nil)
 		first := src.id
-		debugger := newTestDebugger(t, &src)
+		debugger := newTestDebugger(t, dirs, &src)
 		debugger(explorer, conversation(), nil)
 		src.id = "4th2w29y76ozr1zthqah9dbnm"
 		// when
@@ -145,9 +142,10 @@ func TestDebugger(t *testing.T) {
 
 	t.Run("continues after the highest number already saved", func(t *testing.T) {
 		// given
-		dir := debugDir(t)
+		dirs := testDirs(t)
+		dir := dirs.Debug
 		src := session(nil)
-		debugger := newTestDebugger(t, &src)
+		debugger := newTestDebugger(t, dirs, &src)
 		require.NoError(t, os.WriteFile(filepath.Join(dir, debugFileName(src.id, 4, reviewer)), nil, 0o600))
 		require.NoError(t, os.WriteFile(filepath.Join(dir, debugFileName(src.id, 2, explorer)), nil, 0o600))
 		// when
@@ -158,9 +156,10 @@ func TestDebugger(t *testing.T) {
 
 	t.Run("skips files whose name does not match", func(t *testing.T) {
 		// given
-		dir := debugDir(t)
+		dirs := testDirs(t)
+		dir := dirs.Debug
 		src := session(nil)
-		debugger := newTestDebugger(t, &src)
+		debugger := newTestDebugger(t, dirs, &src)
 		for _, name := range []string{src.id + "-notes.json", src.id + "-x-explorer.json", src.id + "-007-.json", "other-009-explorer.json"} {
 			require.NoError(t, os.WriteFile(filepath.Join(dir, name), nil, 0o600))
 		}
@@ -172,9 +171,10 @@ func TestDebugger(t *testing.T) {
 
 	t.Run("restricts the file and the folder to the owner", func(t *testing.T) {
 		// given
-		dir := debugDir(t)
+		dirs := testDirs(t)
+		dir := dirs.Debug
 		src := session(nil)
-		debugger := newTestDebugger(t, &src)
+		debugger := newTestDebugger(t, dirs, &src)
 		debugger(explorer, conversation(), nil)
 		// when
 		fileInfo, fileErr := os.Stat(filepath.Join(dir, debugFileName(src.id, 1, explorer)))
@@ -188,9 +188,10 @@ func TestDebugger(t *testing.T) {
 
 	t.Run("drops a run it cannot write", func(t *testing.T) {
 		// given
-		dir := debugDir(t)
+		dirs := testDirs(t)
+		dir := dirs.Debug
 		src := session(nil)
-		debugger := newTestDebugger(t, &src)
+		debugger := newTestDebugger(t, dirs, &src)
 		require.NoError(t, os.Remove(dir))
 		require.NoError(t, os.WriteFile(dir, nil, 0o600))
 		// when
@@ -203,9 +204,10 @@ func TestDebugger(t *testing.T) {
 
 	t.Run("gives different numbers to runs at the same time", func(t *testing.T) {
 		// given
-		dir := debugDir(t)
+		dirs := testDirs(t)
+		dir := dirs.Debug
 		src := session(nil)
-		debugger := newTestDebugger(t, &src)
+		debugger := newTestDebugger(t, dirs, &src)
 		var wg sync.WaitGroup
 		// when
 		for range 10 {

@@ -34,35 +34,28 @@ var (
 	}
 )
 
-func Protect(toolBox *tools.ToolBox, classifier *decision.Decision, paths Paths) error {
-	interceptor, err := newInterceptor(classifier, toolBox, paths)
-	if err != nil {
-		return err
-	}
-
-	toolBox.SetInterceptor(interceptor)
-
-	return nil
+func Protect(toolBox *tools.ToolBox, classifier Classifier, paths Paths) {
+	toolBox.SetInterceptor(newInterceptor(classifier, toolBox, paths))
 }
 
-func newInterceptor(c classifier, toolBox *tools.ToolBox, paths Paths) (tools.Interceptor, error) {
+func newInterceptor(c Classifier, toolBox *tools.ToolBox, paths Paths) tools.Interceptor {
 	toolVerdicts, err := cache.NewLRUCache[string, bool](cache.WithCapacity(cacheCapacity))
 	if err != nil {
-		return nil, err
+		panic(err)
 	}
 
 	i := &interceptor{
 		classifier:   c,
 		toolBox:      toolBox,
-		constraints:  Constraints(paths.Repo, paths.KB),
+		constraints:  Constraints(paths),
 		toolVerdicts: toolVerdicts,
 	}
 
-	return i.check, nil
+	return i.check
 }
 
 type interceptor struct {
-	classifier   classifier
+	classifier   Classifier
 	toolBox      *tools.ToolBox
 	constraints  []string
 	toolVerdicts *cache.LRUCache[string, bool]

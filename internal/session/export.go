@@ -8,35 +8,25 @@ import (
 	"time"
 
 	"github.com/jjmrocha/ai-toolkit/llm"
-	"github.com/jjmrocha/joe/internal/config"
 )
 
-func export(src Source, repoPath string, msgs []llm.Message, exported time.Time) (string, error) {
+func (s *Store) export(src Source, msgs []llm.Message) (string, error) {
 	info := src.ModelInfo()
 	session := file{
 		Session:  src.SessionID(),
-		Exported: exported.UTC().Truncate(time.Second),
-		Repo:     repoPath,
+		Exported: s.now().UTC().Truncate(time.Second),
+		Repo:     s.repoPath,
 		Provider: string(info.Provider),
 		Model:    info.Name,
 		Effort:   string(src.Effort()),
 		Messages: toMessages(msgs),
 	}
 
-	if err := write(&session); err != nil {
+	if err := writeJSON(s.dirs.Sessions, session.Session, &session); err != nil {
 		return "", err
 	}
 
 	return session.Session, nil
-}
-
-func write(session *file) error {
-	dir, err := config.SessionsDir()
-	if err != nil {
-		return err
-	}
-
-	return writeJSON(dir, session.Session, session)
 }
 
 func writeJSON(dir, name string, content any) error {

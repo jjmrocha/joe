@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/jjmrocha/ai-toolkit/llm"
 	"github.com/jjmrocha/go-algo/token"
@@ -18,14 +19,14 @@ func writeSession(t *testing.T, dir, id, content string) {
 	require.NoError(t, os.WriteFile(filepath.Join(dir, id+".json"), []byte(content), 0o600))
 }
 
-func TestLoad(t *testing.T) {
+func TestStore_Load(t *testing.T) {
 	t.Run("returns the exported conversation", func(t *testing.T) {
 		// given
-		sessionsDir(t)
+		dirs := testDirs(t)
 		src := session(conversation())
-		runExport(t, src)
+		runExport(t, dirs, src)
 		// when
-		result, err := Load(src.id, "/work/repo")
+		result, err := testStore(dirs).Load(src.id)
 		// then
 		require.NoError(t, err)
 		assert.Equal(t, conversation(), result)
@@ -41,12 +42,12 @@ func TestLoad(t *testing.T) {
 		for name, content := range cases {
 			t.Run(name, func(t *testing.T) {
 				// given
-				sessionsDir(t)
+				dirs := testDirs(t)
 				src := session([]llm.Message{llm.ToolMessage{Content: content}})
-				runExport(t, src)
+				runExport(t, dirs, src)
 				expected := []llm.Message{llm.ToolMessage{Content: content}}
 				// when
-				result, err := Load(src.id, "/work/repo")
+				result, err := testStore(dirs).Load(src.id)
 				// then
 				require.NoError(t, err)
 				assert.Equal(t, expected, result)
@@ -65,9 +66,9 @@ func TestLoad(t *testing.T) {
 		for name, id := range cases {
 			t.Run(name, func(t *testing.T) {
 				// given
-				sessionsDir(t)
+				dirs := testDirs(t)
 				// when
-				_, err := Load(id, "/work/repo")
+				_, err := testStore(dirs).Load(id)
 				// then
 				require.ErrorIs(t, err, ErrInvalidSessionID)
 			})
@@ -76,20 +77,20 @@ func TestLoad(t *testing.T) {
 
 	t.Run("reports a session that was never exported", func(t *testing.T) {
 		// given
-		sessionsDir(t)
+		dirs := testDirs(t)
 		// when
-		_, err := Load(token.New(), "/work/repo")
+		_, err := testStore(dirs).Load(token.New())
 		// then
 		require.ErrorIs(t, err, ErrSessionNotFound)
 	})
 
 	t.Run("refuses a session from another repository", func(t *testing.T) {
 		// given
-		sessionsDir(t)
+		dirs := testDirs(t)
 		src := session(conversation())
-		runExport(t, src)
+		runExport(t, dirs, src)
 		// when
-		_, err := Load(src.id, "/other/repo")
+		_, err := NewStore(dirs, "/other/repo", time.Now).Load(src.id)
 		// then
 		require.ErrorIs(t, err, ErrRepoMismatch)
 		assert.Contains(t, err.Error(), "/work/repo")
@@ -97,12 +98,13 @@ func TestLoad(t *testing.T) {
 
 	t.Run("loads a reply saved without a model or effort", func(t *testing.T) {
 		// given
-		dir := sessionsDir(t)
+		dirs := testDirs(t)
+		dir := dirs.Sessions
 		id := token.New()
 		writeSession(t, dir, id, `{"session":"`+id+`","repo":"/work/repo","messages":[{"role":"assistant","content":"hi"}]}`)
 		expected := []llm.Message{llm.AssistantMessage{Content: "hi"}}
 		// when
-		result, err := Load(id, "/work/repo")
+		result, err := testStore(dirs).Load(id)
 		// then
 		require.NoError(t, err)
 		assert.Equal(t, expected, result)
@@ -110,22 +112,24 @@ func TestLoad(t *testing.T) {
 
 	t.Run("rejects an unknown role", func(t *testing.T) {
 		// given
-		dir := sessionsDir(t)
+		dirs := testDirs(t)
+		dir := dirs.Sessions
 		id := token.New()
 		writeSession(t, dir, id, `{"session":"`+id+`","repo":"/work/repo","messages":[{"role":"robot","content":"beep"}]}`)
 		// when
-		_, err := Load(id, "/work/repo")
+		_, err := testStore(dirs).Load(id)
 		// then
 		require.ErrorIs(t, err, ErrUnknownRole)
 	})
 
 	t.Run("reports a file that is not valid json", func(t *testing.T) {
 		// given
-		dir := sessionsDir(t)
+		dirs := testDirs(t)
+		dir := dirs.Sessions
 		id := token.New()
 		writeSession(t, dir, id, `{"session": [`)
 		// when
-		_, err := Load(id, "/work/repo")
+		_, err := testStore(dirs).Load(id)
 		// then
 		require.Error(t, err)
 		assert.NotErrorIs(t, err, ErrSessionNotFound)

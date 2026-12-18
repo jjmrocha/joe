@@ -32,7 +32,7 @@ jobs:
         run: |
           name=joe_${TAG#v}_${GOOS}_${GOARCH}
           mkdir -p dist/$name
-          go build -trimpath -ldflags="-s -w" -o dist/$name/joe ./cmd
+          go build -trimpath -ldflags="-s -w" -o dist/$name/joe ./cmd/joe
           cp LICENSE dist/$name/
           tar -C dist -czf dist/$name.tar.gz $name
 

@@ -46,10 +46,7 @@ func validProfile() string {
 func configDir(t testing.TB) string {
 	t.Helper()
 
-	base := t.TempDir()
-	t.Setenv("XDG_CONFIG_HOME", base)
-
-	return filepath.Join(base, "joe")
+	return filepath.Join(t.TempDir(), "joe")
 }
 
 func writeProfile(t testing.TB, dir, profile, content string) {
@@ -73,7 +70,7 @@ func TestLoad(t *testing.T) {
 		dir := configDir(t)
 		writeProfile(t, dir, "local", validProfile())
 		// when
-		result, err := Load("local")
+		result, err := Load(DirsAt(dir), "local")
 		// then
 		require.NoError(t, err)
 		assert.Equal(t, Models{Simple: testSimpleModel, Standard: testModel, Complex: testComplexModel}, result.LLM.Models)
@@ -85,9 +82,9 @@ func TestLoad(t *testing.T) {
 
 	t.Run("reports a missing named profile", func(t *testing.T) {
 		// given
-		configDir(t)
+		dir := configDir(t)
 		// when
-		_, err := Load("nope")
+		_, err := Load(DirsAt(dir), "nope")
 		// then
 		assert.ErrorIs(t, err, ErrProfileNotFound)
 	})
@@ -107,9 +104,9 @@ func TestLoad(t *testing.T) {
 		for _, testCase := range testCases {
 			t.Run(testCase.name, func(t *testing.T) {
 				// given
-				configDir(t)
+				dir := configDir(t)
 				// when
-				_, err := Load(testCase.profile)
+				_, err := Load(DirsAt(dir), testCase.profile)
 				// then
 				assert.ErrorIs(t, err, ErrInvalidProfileName)
 			})
@@ -131,7 +128,7 @@ func TestLoad(t *testing.T) {
 				dir := configDir(t)
 				writeProfile(t, dir, "local", testCase.content)
 				// when
-				_, err := Load("local")
+				_, err := Load(DirsAt(dir), "local")
 				// then
 				require.Error(t, err)
 				assert.Contains(t, err.Error(), filepath.Join(dir, "local.json"))
@@ -225,7 +222,7 @@ func TestLoad(t *testing.T) {
 				dir := configDir(t)
 				writeProfile(t, dir, "local", testCase.content)
 				// when
-				_, err := Load("local")
+				_, err := Load(DirsAt(dir), "local")
 				// then
 				assert.ErrorIs(t, err, testCase.expected)
 			})
@@ -238,7 +235,7 @@ func TestLoad(t *testing.T) {
 		content := profileWith(`"instructions": "codex"`, `"llm": {"provider": "openai", "models": {"simple": "", "standard": "", "complex": ""}}`)
 		writeProfile(t, dir, "local", content)
 		// when
-		_, err := Load("local")
+		_, err := Load(DirsAt(dir), "local")
 		// then
 		assert.ErrorIs(t, err, instructions.ErrInvalidKind)
 		assert.ErrorIs(t, err, ErrInvalidProvider)
@@ -252,7 +249,7 @@ func TestLoad(t *testing.T) {
 		dir := configDir(t)
 		writeProfile(t, dir, "local", profileWith(`"llm": {"provider": "openrouter", "api-key-env": "`+testKeyEnv+`", "models": {"simple": "", "standard": "", "complex": ""}}`))
 		// when
-		_, err := Load("local")
+		_, err := Load(DirsAt(dir), "local")
 		// then
 		require.ErrorIs(t, err, ErrMissingModel)
 		for _, level := range []string{"simple", "standard", "complex"} {
@@ -267,7 +264,7 @@ func TestLoad(t *testing.T) {
 		dir := configDir(t)
 		writeProfile(t, dir, "local", profileWith(`"llm": {"provider": "openrouter", "api-key-env": "`+testKeyEnv+`", "model": "`+testModel+`", "effort": "medium"}`))
 		// when
-		_, err := Load("local")
+		_, err := Load(DirsAt(dir), "local")
 		// then
 		assert.ErrorContains(t, err, `unknown field "model"`)
 	})
@@ -278,7 +275,7 @@ func TestLoad(t *testing.T) {
 		content := profileWith(`"llm": {"provider": "ollama", "base-url": "http://localhost:11434", "models": ` + testModels + `}`)
 		writeProfile(t, dir, "local", content)
 		// when
-		result, err := Load("local")
+		result, err := Load(DirsAt(dir), "local")
 		// then
 		require.NoError(t, err)
 		assert.Empty(t, result.LLMConfig().APIKey)
@@ -291,7 +288,7 @@ func TestLoad(t *testing.T) {
 		content := profileWith(`"llm": {"provider": "llamacpp", "base-url": "http://localhost:9931", "models": ` + testModels + `}`)
 		writeProfile(t, dir, "local", content)
 		// when
-		result, err := Load("local")
+		result, err := Load(DirsAt(dir), "local")
 		// then
 		require.NoError(t, err)
 		assert.Empty(t, result.LLMConfig().APIKey)
@@ -306,7 +303,7 @@ func TestLoad(t *testing.T) {
 
 		t.Setenv(testKeyEnv, "sk-test")
 		// when
-		result, err := Load("local")
+		result, err := Load(DirsAt(dir), "local")
 		// then
 		require.NoError(t, err)
 		assert.Equal(t, "sk-test", result.LLMConfig().APIKey)
@@ -320,7 +317,7 @@ func TestLoad(t *testing.T) {
 
 		t.Setenv(testKeyEnv, "")
 		// when
-		_, err := Load("local")
+		_, err := Load(DirsAt(dir), "local")
 		// then
 		assert.ErrorIs(t, err, ErrMissingAPIKey)
 		assert.NotContains(t, err.Error(), "classifier:")
@@ -334,7 +331,7 @@ func TestLoad(t *testing.T) {
 
 		t.Setenv(testKeyEnv, "sk-test")
 		// when
-		result, err := Load("local")
+		result, err := Load(DirsAt(dir), "local")
 		// then
 		require.NoError(t, err)
 		assert.Equal(t, "/srv/wiki", result.KBPath)
@@ -347,7 +344,7 @@ func TestLoad(t *testing.T) {
 
 		t.Setenv(testKeyEnv, "sk-test")
 		// when
-		result, err := Load("local")
+		result, err := Load(DirsAt(dir), "local")
 		// then
 		require.NoError(t, err)
 		assert.Empty(t, result.KBPath)
@@ -361,7 +358,7 @@ func TestLoad(t *testing.T) {
 
 		t.Setenv(testKeyEnv, "sk-test")
 		// when
-		result, err := Load("local")
+		result, err := Load(DirsAt(dir), "local")
 		// then
 		require.NoError(t, err)
 		assert.Equal(t, testClassifierModel, result.Classifier.Model)
@@ -375,7 +372,7 @@ func TestLoad(t *testing.T) {
 
 		t.Setenv(testKeyEnv, "sk-test")
 		// when
-		result, err := Load("local")
+		result, err := Load(DirsAt(dir), "local")
 		// then
 		require.NoError(t, err)
 		assert.Empty(t, result.ClassifierConfig().APIKey)
@@ -390,7 +387,7 @@ func TestLoad(t *testing.T) {
 
 		t.Setenv(testKeyEnv, "sk-test")
 		// when
-		result, err := Load("local")
+		result, err := Load(DirsAt(dir), "local")
 		// then
 		require.NoError(t, err)
 		assert.Empty(t, result.ClassifierConfig().APIKey)
@@ -405,7 +402,7 @@ func TestLoad(t *testing.T) {
 
 		t.Setenv(testKeyEnv, "sk-test")
 		// when
-		result, err := Load("local")
+		result, err := Load(DirsAt(dir), "local")
 		// then
 		require.NoError(t, err)
 		assert.Equal(t, "sk-test", result.ClassifierConfig().APIKey)
@@ -419,7 +416,7 @@ func TestLoad(t *testing.T) {
 
 		t.Setenv(testKeyEnv, "")
 		// when
-		_, err := Load("local")
+		_, err := Load(DirsAt(dir), "local")
 		// then
 		assert.ErrorIs(t, err, ErrMissingAPIKey)
 		assert.ErrorContains(t, err, "classifier:")
@@ -432,7 +429,7 @@ func TestLoad(t *testing.T) {
 
 		t.Setenv(testKeyEnv, "sk-test")
 		// when
-		_, err := Load("local")
+		_, err := Load(DirsAt(dir), "local")
 		// then
 		assert.ErrorIs(t, err, ErrInvalidClassifierProvider)
 		assert.ErrorIs(t, err, ErrMissingModel)
@@ -445,7 +442,7 @@ func TestLoad(t *testing.T) {
 		dir := configDir(t)
 		writeProfile(t, dir, "local", validProfile())
 		// when
-		result, err := Load("local")
+		result, err := Load(DirsAt(dir), "local")
 		// then
 		require.NoError(t, err)
 		expected := Subagents{
@@ -464,7 +461,7 @@ func TestLoad(t *testing.T) {
 
 		t.Setenv(testKeyEnv, "sk-test")
 		// when
-		result, err := Load("local")
+		result, err := Load(DirsAt(dir), "local")
 		// then
 		require.NoError(t, err)
 		assert.False(t, result.Subagents.Explorer.Enabled)
@@ -477,7 +474,7 @@ func TestLoad(t *testing.T) {
 		dir := configDir(t)
 		writeProfile(t, dir, "local", profileWith(`"subagents":`))
 		// when
-		result, err := Load("local")
+		result, err := Load(DirsAt(dir), "local")
 		// then
 		require.NoError(t, err)
 		assert.Equal(t, Subagents{}, result.Subagents)
@@ -492,7 +489,7 @@ func TestLoad(t *testing.T) {
 				dir := configDir(t)
 				writeProfile(t, dir, "local", profileWith(`"subagents": {"explorer": {"`+setting+`": "low", "enabled": true}}`))
 				// when
-				_, err := Load("local")
+				_, err := Load(DirsAt(dir), "local")
 				// then
 				require.Error(t, err)
 				assert.Contains(t, err.Error(), `unknown field "`+setting+`"`)

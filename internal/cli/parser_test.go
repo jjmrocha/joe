@@ -54,8 +54,8 @@ func TestParse(t *testing.T) {
 				// when
 				result, err := Parse([]string{flag})
 				// then
-				require.ErrorIs(t, err, ErrHelp)
-				assert.Nil(t, result)
+				require.NoError(t, err)
+				assert.Equal(t, &Args{Profile: defaultProfile, Help: true}, result)
 			})
 		}
 	})

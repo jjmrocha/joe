@@ -13,44 +13,37 @@ const (
 	debugFolder        = "debug"
 )
 
-func ProfilePath(name string) (string, error) {
-	return configPath(name + ".json")
+type Dirs struct {
+	Config       string
+	Skills       string
+	CodingSkills string
+	Sessions     string
+	Debug        string
 }
 
-func Dir() (string, error) {
+func ResolveDirs() (Dirs, error) {
 	if base := os.Getenv("XDG_CONFIG_HOME"); base != "" {
-		return filepath.Join(base, "joe"), nil
+		return DirsAt(filepath.Join(base, "joe")), nil
 	}
 
 	home, err := os.UserHomeDir()
 	if err != nil {
-		return "", err
+		return Dirs{}, err
 	}
 
-	return filepath.Join(home, ".config", "joe"), nil
+	return DirsAt(filepath.Join(home, ".config", "joe")), nil
 }
 
-func SkillsDir() (string, error) {
-	return configPath(skillsFolder)
-}
-
-func CodingSkillsDir() (string, error) {
-	return configPath(codingSkillsFolder)
-}
-
-func SessionsDir() (string, error) {
-	return configPath(sessionsFolder)
-}
-
-func DebugDir() (string, error) {
-	return configPath(debugFolder)
-}
-
-func configPath(name string) (string, error) {
-	dir, err := Dir()
-	if err != nil {
-		return "", err
+func DirsAt(root string) Dirs {
+	return Dirs{
+		Config:       root,
+		Skills:       filepath.Join(root, skillsFolder),
+		CodingSkills: filepath.Join(root, codingSkillsFolder),
+		Sessions:     filepath.Join(root, sessionsFolder),
+		Debug:        filepath.Join(root, debugFolder),
 	}
+}
 
-	return filepath.Join(dir, name), nil
+func (d Dirs) Profile(name string) string {
+	return filepath.Join(d.Config, name+".json")
 }

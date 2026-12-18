@@ -27,9 +27,8 @@ type option struct {
 	description string
 }
 
-func Interceptor(classifier *decision.Decision, skillCollection *skills.Collection, userSkills []string, kbPath string, levels Levels) agent.Interceptor {
-	withKB := kbPath != ""
-	options := buildOptions(skillCollection, userSkills, withKB)
+func Interceptor(classifier *decision.Decision, skillCollection *skills.Collection, withKB bool, levels Levels) agent.Interceptor {
+	options := buildOptions(skillCollection, withKB)
 	skillQuestion := decision.Choice{Instructions: instructions(withKB), Options: descriptions(options)}
 
 	return func(ctx context.Context, history []llm.Message, userInput string) agent.Interception {

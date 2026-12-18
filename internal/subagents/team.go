@@ -7,60 +7,48 @@ import (
 	"sync"
 
 	"github.com/jjmrocha/ai-chat/chat"
-	"github.com/jjmrocha/ai-toolkit/agent"
-	"github.com/jjmrocha/ai-toolkit/decision"
-	"github.com/jjmrocha/ai-toolkit/llm"
+	"github.com/jjmrocha/ai-toolkit/mcp"
 	"github.com/jjmrocha/ai-toolkit/packs"
 	"github.com/jjmrocha/ai-toolkit/subagent"
 	"github.com/jjmrocha/ai-toolkit/tools"
-	"github.com/jjmrocha/go-algo/fn"
+	"github.com/jjmrocha/joe/internal/agents"
+	"github.com/jjmrocha/joe/internal/agents/explorer"
+	"github.com/jjmrocha/joe/internal/agents/researcher"
+	"github.com/jjmrocha/joe/internal/agents/reviewer"
 	"github.com/jjmrocha/joe/internal/config"
 	"github.com/jjmrocha/joe/internal/instructions"
-	"github.com/jjmrocha/joe/internal/subagents/child"
-	"github.com/jjmrocha/joe/internal/subagents/explorer"
-	"github.com/jjmrocha/joe/internal/subagents/researcher"
-	"github.com/jjmrocha/joe/internal/subagents/reviewer"
 )
 
-var (
-	registerExplorer   = explorer.Register
-	registerReviewer   = reviewer.Register
-	registerResearcher = researcher.Register
-)
+var buildAgent = agents.Build
 
 type Team struct {
 	manager      *subagent.Manager
 	subagentTool packs.ToolPack
-	closers      []func()
+	members      []*agents.Runtime
 	once         sync.Once
 }
 
-type member struct {
-	name     string
-	enabled  bool
-	register func(ctx context.Context, manager *subagent.Manager) (func(), error)
+type member interface {
+	Info() subagent.Info
+	Spec() agents.Spec
+	Prompt(toolInstructions []mcp.Instruction) string
 }
 
 type Progress interface {
 	SetText(text string)
 }
 
-type Request struct {
-	Config           *config.Config
-	LLM              *llm.LLM
-	Model            string
-	Effort           llm.Effort
-	RepoPath         string
-	UserInstructions []instructions.Block
-	Classifier       *decision.Decision
-	Interceptor      agent.Interceptor
+type Config struct {
+	Env              agents.Env
+	Subagents        config.Subagents
+	RepoInstructions []instructions.Block
 	Progress         Progress
 }
 
-func Start(ctx context.Context, toolBox *tools.ToolBox, r Request) (*Team, error) {
+func Start(ctx context.Context, toolBox *tools.ToolBox, cfg Config) (*Team, error) {
 	team := &Team{}
 
-	enabled := fn.Filter(members(r), func(m member) bool { return m.enabled })
+	enabled := enabledMembers(cfg)
 	if len(enabled) == 0 {
 		return team, nil
 	}
@@ -68,15 +56,12 @@ func Start(ctx context.Context, toolBox *tools.ToolBox, r Request) (*Team, error
 	manager := subagent.NewManager()
 
 	for _, m := range enabled {
-		r.Progress.SetText("Starting subagent " + m.name + "…")
+		cfg.Progress.SetText("Starting subagent " + m.Info().Name + "…")
 
-		closeFn, err := m.register(ctx, manager)
-		if err != nil {
+		if err := team.register(ctx, manager, cfg.Env, m); err != nil {
 			team.Close()
-			return nil, fmt.Errorf("%s: %w", m.name, err)
+			return nil, fmt.Errorf("%s: %w", m.Info().Name, err)
 		}
-
-		team.closers = append(team.closers, closeFn)
 	}
 
 	subagentTool, err := packs.SubAgentTools(toolBox, manager)
@@ -91,40 +76,43 @@ func Start(ctx context.Context, toolBox *tools.ToolBox, r Request) (*Team, error
 	return team, nil
 }
 
-func members(r Request) []member {
-	cfg := r.Config
-	env := child.Env{
-		LLM:         r.LLM,
-		Model:       r.Model,
-		Effort:      r.Effort,
-		Interceptor: r.Interceptor,
-		Classifier:  r.Classifier,
-		RepoPath:    r.RepoPath,
+func enabledMembers(cfg Config) []member {
+	var enabled []member
+
+	if cfg.Subagents.Explorer.Enabled {
+		enabled = append(enabled, explorer.New(explorer.Config{RepoPath: cfg.Env.RepoPath, KBPath: cfg.Env.KBPath}))
 	}
 
-	return []member{
-		{
-			name:    "explorer",
-			enabled: cfg.Subagents.Explorer.Enabled,
-			register: func(ctx context.Context, manager *subagent.Manager) (func(), error) {
-				return registerExplorer(ctx, manager, explorer.Request{Env: env, KBPath: cfg.KBPath})
-			},
-		},
-		{
-			name:    "reviewer",
-			enabled: cfg.Subagents.Reviewer.Enabled,
-			register: func(ctx context.Context, manager *subagent.Manager) (func(), error) {
-				return registerReviewer(ctx, manager, reviewer.Request{Env: env, UserInstructions: r.UserInstructions})
-			},
-		},
-		{
-			name:    "researcher",
-			enabled: cfg.Subagents.Researcher.Enabled,
-			register: func(ctx context.Context, manager *subagent.Manager) (func(), error) {
-				return registerResearcher(ctx, manager, researcher.Request{Env: env})
-			},
-		},
+	if cfg.Subagents.Reviewer.Enabled {
+		enabled = append(enabled, reviewer.New(reviewer.Config{RepoPath: cfg.Env.RepoPath, RepoInstructions: cfg.RepoInstructions}))
 	}
+
+	if cfg.Subagents.Researcher.Enabled {
+		enabled = append(enabled, researcher.New(researcher.Config{RepoPath: cfg.Env.RepoPath}))
+	}
+
+	return enabled
+}
+
+func (t *Team) register(ctx context.Context, manager *subagent.Manager, env agents.Env, m member) error {
+	built, err := buildAgent(ctx, env, m.Spec())
+	if err != nil {
+		return err
+	}
+
+	t.members = append(t.members, built)
+
+	// Register the subagent
+	info := m.Info()
+
+	return manager.Register(subagent.Config{
+		Name:        info.Name,
+		Description: info.Description,
+		Prompt:      m.Prompt(built.ToolInstructions()),
+		Agent:       built.Agent,
+		ToolBox:     built.ToolBox,
+		Skills:      built.Skills,
+	})
 }
 
 func (t *Team) ChatOption() chat.Option {
@@ -145,8 +133,8 @@ func (t *Team) Close() {
 			_ = t.subagentTool.Close()
 		}
 
-		for _, closeFn := range slices.Backward(t.closers) {
-			closeFn()
+		for _, m := range slices.Backward(t.members) {
+			m.CloseTools()
 		}
 	})
 }

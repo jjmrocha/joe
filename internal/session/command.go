@@ -2,7 +2,6 @@ package session
 
 import (
 	"fmt"
-	"time"
 
 	"github.com/jjmrocha/ai-chat/command"
 	"github.com/jjmrocha/ai-toolkit/llm"
@@ -16,13 +15,12 @@ type Source interface {
 }
 
 type exportCmd struct {
-	src      Source
-	repoPath string
-	now      func() time.Time
+	store *Store
+	src   Source
 }
 
-func ExportCommand(src Source, repoPath string) command.Command {
-	return exportCmd{src: src, repoPath: repoPath, now: time.Now}
+func (s *Store) ExportCommand(src Source) command.Command {
+	return exportCmd{store: s, src: src}
 }
 
 func (exportCmd) Name() string {
@@ -40,12 +38,12 @@ func (c exportCmd) Run(ctx command.Context, _ string) error {
 		return nil
 	}
 
-	tok, err := export(c.src, c.repoPath, msgs, c.now())
+	id, err := c.store.export(c.src, msgs)
 	if err != nil {
 		return fmt.Errorf("export: %w", err)
 	}
 
-	ctx.Info(fmt.Sprintf("Session %s exported", tok))
+	ctx.Info(fmt.Sprintf("Session %s exported", id))
 
 	return nil
 }
