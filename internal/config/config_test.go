@@ -269,30 +269,29 @@ func TestLoad(t *testing.T) {
 		assert.ErrorContains(t, err, `unknown field "model"`)
 	})
 
-	t.Run("accepts ollama without an api key", func(t *testing.T) {
-		// given
-		dir := configDir(t)
-		content := profileWith(`"llm": {"provider": "ollama", "base-url": "http://localhost:11434", "models": ` + testModels + `}`)
-		writeProfile(t, dir, "local", content)
-		// when
-		result, err := Load(DirsAt(dir), "local")
-		// then
-		require.NoError(t, err)
-		assert.Empty(t, result.LLMConfig().APIKey)
-		assert.Equal(t, "http://localhost:11434", result.LLMConfig().BaseURL)
-	})
+	t.Run("accepts a local provider without an api key", func(t *testing.T) {
+		testCases := []struct {
+			provider string
+			expected string
+		}{
+			{provider: "ollama", expected: "http://localhost:11434"},
+			{provider: "llamacpp", expected: "http://localhost:9931"},
+		}
 
-	t.Run("accepts llamacpp without an api key", func(t *testing.T) {
-		// given
-		dir := configDir(t)
-		content := profileWith(`"llm": {"provider": "llamacpp", "base-url": "http://localhost:9931", "models": ` + testModels + `}`)
-		writeProfile(t, dir, "local", content)
-		// when
-		result, err := Load(DirsAt(dir), "local")
-		// then
-		require.NoError(t, err)
-		assert.Empty(t, result.LLMConfig().APIKey)
-		assert.Equal(t, "http://localhost:9931", result.LLMConfig().BaseURL)
+		for _, testCase := range testCases {
+			t.Run(testCase.provider, func(t *testing.T) {
+				// given
+				dir := configDir(t)
+				content := profileWith(`"llm": {"provider": "` + testCase.provider + `", "base-url": "` + testCase.expected + `", "models": ` + testModels + `}`)
+				writeProfile(t, dir, "local", content)
+				// when
+				result, err := Load(DirsAt(dir), "local")
+				// then
+				require.NoError(t, err)
+				assert.Empty(t, result.LLMConfig().APIKey)
+				assert.Equal(t, testCase.expected, result.LLMConfig().BaseURL)
+			})
+		}
 	})
 
 	t.Run("carries the api key of a llamacpp provider", func(t *testing.T) {
@@ -364,34 +363,31 @@ func TestLoad(t *testing.T) {
 		assert.Equal(t, testClassifierModel, result.Classifier.Model)
 	})
 
-	t.Run("accepts an ollama classifier without an api key", func(t *testing.T) {
-		// given
-		dir := configDir(t)
-		content := profileWith(`"classifier": {"provider": "ollama", "model": "qwen3"}`)
-		writeProfile(t, dir, "local", content)
+	t.Run("accepts a local classifier without an api key", func(t *testing.T) {
+		testCases := []struct {
+			provider string
+			expected string
+		}{
+			{provider: "ollama", expected: "qwen3"},
+			{provider: "llamacpp", expected: "ggml-org/Kev-4B-GGUF:Q4_K_M"},
+		}
 
-		t.Setenv(testKeyEnv, "sk-test")
-		// when
-		result, err := Load(DirsAt(dir), "local")
-		// then
-		require.NoError(t, err)
-		assert.Empty(t, result.ClassifierConfig().APIKey)
-		assert.Equal(t, "qwen3", result.ClassifierConfig().Model)
-	})
+		for _, testCase := range testCases {
+			t.Run(testCase.provider, func(t *testing.T) {
+				// given
+				dir := configDir(t)
+				content := profileWith(`"classifier": {"provider": "` + testCase.provider + `", "model": "` + testCase.expected + `"}`)
+				writeProfile(t, dir, "local", content)
 
-	t.Run("accepts a llamacpp classifier without an api key", func(t *testing.T) {
-		// given
-		dir := configDir(t)
-		content := profileWith(`"classifier": {"provider": "llamacpp", "model": "ggml-org/Kev-4B-GGUF:Q4_K_M"}`)
-		writeProfile(t, dir, "local", content)
-
-		t.Setenv(testKeyEnv, "sk-test")
-		// when
-		result, err := Load(DirsAt(dir), "local")
-		// then
-		require.NoError(t, err)
-		assert.Empty(t, result.ClassifierConfig().APIKey)
-		assert.Equal(t, "ggml-org/Kev-4B-GGUF:Q4_K_M", result.ClassifierConfig().Model)
+				t.Setenv(testKeyEnv, "sk-test")
+				// when
+				result, err := Load(DirsAt(dir), "local")
+				// then
+				require.NoError(t, err)
+				assert.Empty(t, result.ClassifierConfig().APIKey)
+				assert.Equal(t, testCase.expected, result.ClassifierConfig().Model)
+			})
+		}
 	})
 
 	t.Run("carries the api key of a llamacpp classifier", func(t *testing.T) {
@@ -453,7 +449,7 @@ func TestLoad(t *testing.T) {
 		assert.Equal(t, expected, result.Subagents)
 	})
 
-	t.Run("leaves the explorer disabled when the profile omits enabled", func(t *testing.T) {
+	t.Run("leaves each subagent disabled when the profile omits enabled", func(t *testing.T) {
 		// given
 		dir := configDir(t)
 		content := profileWith(`"subagents": {"explorer": {}, "reviewer": {}, "researcher": {}}`)
@@ -464,7 +460,7 @@ func TestLoad(t *testing.T) {
 		result, err := Load(DirsAt(dir), "local")
 		// then
 		require.NoError(t, err)
-		assert.False(t, result.Subagents.Explorer.Enabled)
+		assert.Equal(t, Subagents{}, result.Subagents)
 	})
 
 	t.Run("leaves every subagent disabled without a subagents section", func(t *testing.T) {

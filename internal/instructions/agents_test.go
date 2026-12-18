@@ -41,13 +41,14 @@ func TestCreateAgentsFile(t *testing.T) {
 		// given
 		paths := testPaths(t)
 		require.NoError(t, os.MkdirAll(paths.ConfigDir, 0o750))
-		require.NoError(t, CreateAgentsFile(paths.ConfigDir))
-
-		expected := []Block{{Path: filepath.Join(paths.ConfigDir, "AGENTS.md"), Content: ""}}
 		// when
-		result, err := Load(KindAgents, paths)
+		err := CreateAgentsFile(paths.ConfigDir)
 		// then
 		require.NoError(t, err)
+
+		result, err := Load(KindAgents, paths)
+		require.NoError(t, err)
+		expected := []Block{{Path: filepath.Join(paths.ConfigDir, "AGENTS.md"), Content: ""}}
 		assert.Equal(t, expected, result)
 	})
 

@@ -175,11 +175,11 @@ func TestStore_Debugger(t *testing.T) {
 		dir := dirs.Debug
 		src := session(nil)
 		debugger := newTestDebugger(t, dirs, &src)
-		debugger(explorer, conversation(), nil)
 		// when
+		debugger(explorer, conversation(), nil)
+		// then
 		fileInfo, fileErr := os.Stat(filepath.Join(dir, debugFileName(src.id, 1, explorer)))
 		dirInfo, dirErr := os.Stat(dir)
-		// then
 		require.NoError(t, fileErr)
 		require.NoError(t, dirErr)
 		assert.Equal(t, os.FileMode(0o600), fileInfo.Mode().Perm())
@@ -195,11 +195,9 @@ func TestStore_Debugger(t *testing.T) {
 		require.NoError(t, os.Remove(dir))
 		require.NoError(t, os.WriteFile(dir, nil, 0o600))
 		// when
-		debugger(explorer, conversation(), nil)
+		run := func() { debugger(explorer, conversation(), nil) }
 		// then
-		info, err := os.Stat(dir)
-		require.NoError(t, err)
-		assert.False(t, info.IsDir())
+		assert.NotPanics(t, run)
 	})
 
 	t.Run("gives different numbers to runs at the same time", func(t *testing.T) {

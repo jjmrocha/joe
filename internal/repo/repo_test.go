@@ -113,9 +113,12 @@ func TestPath(t *testing.T) {
 				t.Chdir(t.TempDir())
 				fakeGit(t, "echo \""+testCase.stderr+"\" >&2\nexit 128\n")
 				// when
-				_, err := Path(t.Context())
+				result, err := Path(t.Context())
 				// then
-				require.Error(t, err)
+				var exitErr *exec.ExitError
+				require.ErrorAs(t, err, &exitErr)
+				assert.Empty(t, result)
+				assert.Contains(t, string(exitErr.Stderr), testCase.stderr)
 			})
 		}
 	})

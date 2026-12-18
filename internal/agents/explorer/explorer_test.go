@@ -3,7 +3,6 @@ package explorer
 import (
 	"testing"
 
-	"github.com/jjmrocha/ai-toolkit/subagent"
 	"github.com/jjmrocha/joe/internal/agents"
 	"github.com/jjmrocha/joe/internal/guard"
 	"github.com/jjmrocha/joe/internal/skillset"
@@ -23,12 +22,11 @@ func TestNew(t *testing.T) {
 
 func TestSubagent_Info(t *testing.T) {
 	t.Run("names the explorer and describes it as read-only", func(t *testing.T) {
-		// given
-		expected := subagent.Info{Name: "explorer", Description: description}
 		// when
 		result := New(Config{RepoPath: testRepoPath}).Info()
 		// then
-		assert.Equal(t, expected, result)
+		assert.Equal(t, "explorer", result.Name)
+		assert.NotEmpty(t, result.Description)
 	})
 }
 

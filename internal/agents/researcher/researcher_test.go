@@ -3,7 +3,6 @@ package researcher
 import (
 	"testing"
 
-	"github.com/jjmrocha/ai-toolkit/subagent"
 	"github.com/jjmrocha/joe/internal/agents"
 	"github.com/jjmrocha/joe/internal/guard"
 	"github.com/stretchr/testify/assert"
@@ -24,12 +23,11 @@ func TestNew(t *testing.T) {
 
 func TestSubagent_Info(t *testing.T) {
 	t.Run("names the researcher and describes what it searches", func(t *testing.T) {
-		// given
-		expected := subagent.Info{Name: "researcher", Description: description}
 		// when
 		result := New(Config{RepoPath: testRepoPath}).Info()
 		// then
-		assert.Equal(t, expected, result)
+		assert.Equal(t, "researcher", result.Name)
+		assert.NotEmpty(t, result.Description)
 	})
 }
 

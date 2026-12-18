@@ -182,10 +182,11 @@ func TestStore_ExportCommand(t *testing.T) {
 		src.info = llm.ModelInfo{Provider: llm.ProviderOllama, Name: testModel}
 		src.effort = llm.EffortMedium
 		cmd := NewStore(dirs, debugRepo, func() time.Time { return exportedAt }).ExportCommand(src)
-		require.NoError(t, cmd.Run(&fakeContext{}, ""))
 		// when
-		result, _ := readSession(t, dir, src.id)
+		err := cmd.Run(&fakeContext{}, "")
 		// then
+		require.NoError(t, err)
+		result, _ := readSession(t, dir, src.id)
 		expected := file{
 			Session:  src.id,
 			Exported: time.Date(2026, time.October, 7, 13, 30, 15, 0, time.UTC),
@@ -217,10 +218,10 @@ func TestStore_ExportCommand(t *testing.T) {
 				dirs := testDirs(t)
 				dir := dirs.Sessions
 				src := session([]llm.Message{llm.ToolMessage{Content: content}})
-				runExport(t, dirs, src)
 				// when
-				result, _ := readSession(t, dir, src.id)
+				runExport(t, dirs, src)
 				// then
+				result, _ := readSession(t, dir, src.id)
 				require.Len(t, result.Messages, 1)
 				assert.Equal(t, content, result.Messages[0].Content)
 			})
@@ -232,10 +233,10 @@ func TestStore_ExportCommand(t *testing.T) {
 		dirs := testDirs(t)
 		dir := dirs.Sessions
 		src := session(conversation())
-		runExport(t, dirs, src)
 		// when
-		_, result := readSession(t, dir, src.id)
+		runExport(t, dirs, src)
 		// then
+		_, result := readSession(t, dir, src.id)
 		assert.Contains(t, result, `"content": "<role>\nYou are joe\n</role>\n"`)
 	})
 
@@ -244,10 +245,10 @@ func TestStore_ExportCommand(t *testing.T) {
 		dirs := testDirs(t)
 		dir := dirs.Sessions
 		src := session([]llm.Message{llm.UserMessage{Content: "hi"}, llm.AssistantMessage{Content: "hello"}})
-		runExport(t, dirs, src)
 		// when
-		_, result := readSession(t, dir, src.id)
+		runExport(t, dirs, src)
 		// then
+		_, result := readSession(t, dir, src.id)
 		assert.NotContains(t, result, `"provider":`)
 		assert.NotContains(t, result, `"model":`)
 		assert.NotContains(t, result, `"effort":`)
@@ -258,11 +259,11 @@ func TestStore_ExportCommand(t *testing.T) {
 		dirs := testDirs(t)
 		dir := dirs.Sessions
 		src := session(conversation())
-		runExport(t, dirs, src)
 		// when
+		runExport(t, dirs, src)
+		// then
 		fileInfo, fileErr := os.Stat(filepath.Join(dir, src.id+".json"))
 		dirInfo, dirErr := os.Stat(dir)
-		// then
 		require.NoError(t, fileErr)
 		require.NoError(t, dirErr)
 		assert.Equal(t, os.FileMode(0o600), fileInfo.Mode().Perm())
