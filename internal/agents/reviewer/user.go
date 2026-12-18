@@ -11,12 +11,12 @@ const (
 	userInstructionsEndTag   = "</user-instructions>"
 
 	userInstructionsPreamble = `
-The blocks below are the project's and the user's own rules, least specific
-first; a later block wins where two disagree. Judge the code against them as
-well as against the skills: code that breaks one is a finding, quoting the
-rule and its file; code that follows one is not a finding, even where a
-general guide says otherwise. A rule about how to talk to the user, or about
-tools you do not have, does not apply to you.
+The blocks below are the repository's own rules, least specific first; a
+later block wins where two disagree. Judge the code against them as well as
+against the skills: code that breaks one is a finding, quoting the rule and
+its file; code that follows one is not a finding, even where a general guide
+says otherwise. A rule about how to talk to the user, or about tools you do
+not have, does not apply to you.
 
 `
 )

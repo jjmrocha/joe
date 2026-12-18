@@ -223,21 +223,26 @@ func TestProtect(t *testing.T) {
 		}
 	})
 
-	t.Run("allows the call when the caller gives up before the classifier answers", func(t *testing.T) {
+	t.Run("does not refuse the call when the caller gives up before the classifier answers", func(t *testing.T) {
 		// given
 		hanging := &fakeClassifier{answer: func(ctx context.Context, _ decision.Request) (*decision.Response, error) {
 			<-ctx.Done()
 
 			return nil, ctx.Err()
 		}}
-		interceptor := interceptorFor(t, hanging, Paths{Repo: testRepoPath, KB: testKBPath})
+		toolBox := tools.NewToolBox()
+		runs := 0
+		addShellTool(t, toolBox, &runs)
+		Protect(toolBox, hanging, Paths{Repo: testRepoPath, KB: testKBPath})
 
 		ctx, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
 		defer cancel()
 		// when
-		result := interceptor(ctx, shellCall("git push --force origin main"))
+		_, result := toolBox.Execute(ctx, shellCall("git push --force origin main"))
 		// then
-		assert.NoError(t, result)
+		require.ErrorIs(t, result, context.DeadlineExceeded)
+		assert.NotErrorIs(t, result, ErrToolCallRejected)
+		assert.Zero(t, runs)
 	})
 
 	t.Run("does not ask about a tool the box does not hold", func(t *testing.T) {

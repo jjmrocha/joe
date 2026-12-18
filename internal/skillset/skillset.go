@@ -26,6 +26,8 @@ const (
 	WritingUnitTests         = "writing-unit-tests"
 )
 
+const NoSkill = "none"
+
 var skillNames = []string{
 	AddressingFindings,
 	AnalyzeCode,
@@ -60,6 +62,10 @@ func Load(dirs config.Dirs, extra []string) (*skills.Collection, error) {
 
 	if err := errors.Join(slices.Concat(ownProblems, extraProblems)...); err != nil {
 		return nil, err
+	}
+
+	if slices.Contains(skillCollection.Skills(), NoSkill) {
+		return nil, fmt.Errorf("%w: %s", ErrReservedName, NoSkill)
 	}
 
 	return skillCollection, nil

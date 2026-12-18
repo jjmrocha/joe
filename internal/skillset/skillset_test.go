@@ -89,6 +89,22 @@ func TestLoad(t *testing.T) {
 		require.ErrorIs(t, err, ErrReservedSkill)
 		assert.Contains(t, err.Error(), "brainstorm")
 	})
+
+	t.Run("rejects a skill named none", func(t *testing.T) {
+		// given
+		dirs := configDirs(t)
+
+		for _, name := range skillNames {
+			writeSkill(t, dirs.CodingSkills, name)
+		}
+
+		writeSkill(t, dirs.Skills, NoSkill)
+		// when
+		result, err := Load(dirs, []string{NoSkill})
+		// then
+		require.ErrorIs(t, err, ErrReservedName)
+		assert.Nil(t, result)
+	})
 }
 
 func TestLoadBuiltIn(t *testing.T) {

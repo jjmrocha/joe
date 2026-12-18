@@ -2,7 +2,6 @@ package app
 
 import (
 	"io"
-	"maps"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -71,17 +70,20 @@ func skillNames() []string {
 	}
 }
 
+func otherCommands() []string {
+	return []string{"clear", "compact", "exit", "export", "help", "mcp", "skills"}
+}
+
 func TestBuildCommands(t *testing.T) {
 	t.Run("registers every skill command when a knowledge base is configured", func(t *testing.T) {
 		// given
 		request := &commandsRequest{kbPath: "/srv/wiki"}
-		expected := skillNames()
+		expected := slices.Concat(skillNames(), otherCommands())
 		// when
 		result := buildCommands(request)
 		// then
-		help := registeredSkills(t, result)
-		assert.ElementsMatch(t, expected, slices.Collect(maps.Keys(help)))
-		for name, text := range help {
+		assert.ElementsMatch(t, expected, fn.Map(registered(t, result), command.Command.Name))
+		for name, text := range registeredSkills(t, result) {
 			assert.NotEmpty(t, text, name)
 		}
 	})
@@ -89,12 +91,11 @@ func TestBuildCommands(t *testing.T) {
 	t.Run("leaves out knowledge-base when no knowledge base is configured", func(t *testing.T) {
 		// given
 		request := &commandsRequest{}
-		expected := slices.DeleteFunc(skillNames(), func(name string) bool { return name == "knowledge-base" })
+		expected := slices.Concat(slices.DeleteFunc(skillNames(), func(name string) bool { return name == "knowledge-base" }), otherCommands())
 		// when
 		result := buildCommands(request)
 		// then
-		help := registeredSkills(t, result)
-		assert.ElementsMatch(t, expected, slices.Collect(maps.Keys(help)))
+		assert.ElementsMatch(t, expected, fn.Map(registered(t, result), command.Command.Name))
 	})
 
 	t.Run("registers the session commands", func(t *testing.T) {

@@ -4,6 +4,8 @@ import (
 	"context"
 	"log"
 	"os"
+	"os/signal"
+	"syscall"
 
 	"github.com/jjmrocha/joe/internal/app"
 	"github.com/jjmrocha/joe/internal/cli"
@@ -12,8 +14,6 @@ import (
 )
 
 func main() {
-	ctx := context.Background()
-
 	args, err := cli.Parse(os.Args[1:])
 	if err != nil {
 		cli.Usage(os.Stdout)
@@ -34,6 +34,13 @@ func main() {
 		log.Fatal(err)
 	}
 
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+
+	go func() {
+		<-ctx.Done()
+		stop()
+	}()
+
 	if err = setup.SyncSkills(ctx, dirs, os.Stdout); err != nil {
 		log.Fatal(err)
 	}
@@ -51,6 +58,10 @@ func main() {
 	}
 
 	if err := app.Run(ctx, appCfg); err != nil {
+		if ctx.Err() != nil {
+			os.Exit(1)
+		}
+
 		log.Fatal(err)
 	}
 }

@@ -18,6 +18,7 @@ import (
 	"github.com/jjmrocha/ai-toolkit/llm"
 	"github.com/jjmrocha/ai-toolkit/skills"
 	"github.com/jjmrocha/joe/internal/config"
+	"github.com/jjmrocha/joe/internal/skillset"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -145,17 +146,33 @@ func newClassifier(t *testing.T, server *decisionServer) *decision.Decision {
 	return classifier
 }
 
-func newSkillCollection(t *testing.T) *skills.Collection {
+func addSkill(t *testing.T, collection *skills.Collection, name, description string) {
 	t.Helper()
 
-	dir := filepath.Join(t.TempDir(), testUserSkill)
+	dir := filepath.Join(t.TempDir(), name)
 	require.NoError(t, os.MkdirAll(dir, 0o755))
 
-	content := "---\nname: " + testUserSkill + "\ndescription: " + testUserSkillPurpose + "\n---\nWrite like a person.\n"
+	content := "---\nname: " + name + "\ndescription: " + description + "\n---\nWrite like a person.\n"
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "SKILL.md"), []byte(content), 0o600))
+	require.NoError(t, collection.Add(dir))
+}
+
+func purposeOf(name string) string {
+	return "Use when " + name + " fits"
+}
+
+func newSkillCollection(t *testing.T, userSkills map[string]string) *skills.Collection {
+	t.Helper()
 
 	collection := skills.NewCollection()
-	require.NoError(t, collection.Add(dir))
+
+	for _, name := range slices.Compact(slices.Sorted(slices.Values(entrySkills(true)))) {
+		addSkill(t, collection, name, purposeOf(name))
+	}
+
+	for name, description := range userSkills {
+		addSkill(t, collection, name, description)
+	}
 
 	return collection
 }
@@ -169,10 +186,16 @@ func newInterceptor(t *testing.T, server *decisionServer, withKB bool) func(hist
 func newInterceptorWithWindows(t *testing.T, server *decisionServer, withKB bool, sizes windows) func(history []llm.Message, userInput string) agent.Interception {
 	t.Helper()
 
+	return newInterceptorWithSkills(t, server, withKB, sizes, map[string]string{testUserSkill: testUserSkillPurpose})
+}
+
+func newInterceptorWithSkills(t *testing.T, server *decisionServer, withKB bool, sizes windows, userSkills map[string]string) func(history []llm.Message, userInput string) agent.Interception {
+	t.Helper()
+
 	levels, err := NewLevels(t.Context(), sizes.infos(), testModels)
 	require.NoError(t, err)
 
-	intercept := Interceptor(newClassifier(t, server), newSkillCollection(t), withKB, levels)
+	intercept := Interceptor(newClassifier(t, server), newSkillCollection(t, userSkills), withKB, levels)
 
 	return func(history []llm.Message, userInput string) agent.Interception {
 		return intercept(t.Context(), history, userInput)
@@ -204,7 +227,7 @@ func conversationOfSize(tokens int) []llm.Message {
 func TestInterceptor(t *testing.T) {
 	t.Run("prefixes the message with the skill the decision model picks", func(t *testing.T) {
 		// given
-		server := newDecisionServer(t, "new-capability")
+		server := newDecisionServer(t, skillset.Brainstorm)
 		intercept := newInterceptor(t, server, false)
 		expected := routedRequest
 		// when
@@ -213,19 +236,35 @@ func TestInterceptor(t *testing.T) {
 		assert.Equal(t, expected, result.Text)
 	})
 
-	t.Run("maps each row of a skill that has several rows to that skill", func(t *testing.T) {
-		for _, row := range []string{"broken", "plan-implement", "other-change", "outside-answer"} {
-			t.Run(row, func(t *testing.T) {
-				// given
-				server := newDecisionServer(t, row)
-				intercept := newInterceptor(t, server, false)
-				expected := "/using-software-specialists do it"
-				// when
-				result := intercept(nil, "do it")
-				// then
-				assert.Equal(t, expected, result.Text)
-			})
+	t.Run("names each option after its skill and describes it with the skill's description", func(t *testing.T) {
+		// given
+		server := newDecisionServer(t, noneOption)
+		intercept := newInterceptor(t, server, true)
+		expected := map[string]string{noneOption: noneDescription, testUserSkill: testUserSkillPurpose}
+		for _, name := range []string{
+			skillset.AddressingFindings, skillset.AnalyzeCode, skillset.Brainstorm, skillset.GuidingManualTesting, skillset.KnowledgeBase,
+			skillset.Research, skillset.StyleChecker, skillset.UsingSoftwareSpecialists, skillset.WritingUnitTests,
+		} {
+			expected[name] = purposeOf(name)
 		}
+		// when
+		intercept(nil, testRequest)
+		// then
+		result := server.options(t, skillID)
+		assert.Equal(t, expected, result)
+	})
+
+	t.Run("keeps a profile skill that shares a name with an old route apart from joe's skills", func(t *testing.T) {
+		// given
+		server := newDecisionServer(t, skillset.AnalyzeCode)
+		sizes := windows{simple: 1_000_000, standard: 1_000_000, complex: 1_000_000}
+		intercept := newInterceptorWithSkills(t, server, false, sizes, map[string]string{"review": "Use when reviewing prose"})
+		expected := "/analyze-code review my branch"
+		// when
+		result := intercept(nil, "review my branch")
+		// then
+		assert.Equal(t, expected, result.Text)
+		assert.Equal(t, "Use when reviewing prose", server.options(t, skillID)["review"])
 	})
 
 	t.Run("prefixes the message with a profile skill the decision model picks", func(t *testing.T) {
@@ -253,7 +292,7 @@ func TestInterceptor(t *testing.T) {
 		for _, message := range []string{"/research how does Load work", "/" + testUserSkill + " fix this", "/brainstorm"} {
 			t.Run(message, func(t *testing.T) {
 				// given
-				server := newDecisionServer(t, "new-capability")
+				server := newDecisionServer(t, skillset.Brainstorm)
 				intercept := newInterceptor(t, server, false)
 				expected := agent.Interception{Model: testModels.Standard, Effort: llm.EffortMedium}
 				// when
@@ -272,7 +311,7 @@ func TestInterceptor(t *testing.T) {
 		for _, message := range []string{"/tmp/x fails to open", "/test-driven-development add a flag"} {
 			t.Run(message, func(t *testing.T) {
 				// given
-				server := newDecisionServer(t, "new-capability")
+				server := newDecisionServer(t, skillset.Brainstorm)
 				intercept := newInterceptor(t, server, false)
 				expected := "/brainstorm " + message
 				// when
@@ -361,9 +400,23 @@ func TestInterceptor(t *testing.T) {
 		assert.True(t, strings.HasPrefix(result, "<last-reply>\né"))
 	})
 
+	t.Run("leaves out the last reply when the message leaves no room for it", func(t *testing.T) {
+		// given
+		server := newDecisionServer(t, noneOption)
+		intercept := newInterceptor(t, server, false)
+		message := strings.Repeat("x", config.ClassifierMaxInputBytes-len(element(messageTag, ""))-len(element(lastReplyTag, "")))
+		expected := "<message>\n" + message + "\n</message>\n"
+		// when
+		intercept(conversation("Which approach?"), message)
+		// then
+		requests := server.received(t)
+		require.Len(t, requests, 1)
+		assert.Equal(t, expected, requests[0].State)
+	})
+
 	t.Run("uses the standard model and does not ask when the message is over the limit", func(t *testing.T) {
 		// given
-		server := newDecisionServer(t, "new-capability")
+		server := newDecisionServer(t, skillset.Brainstorm)
 		intercept := newInterceptor(t, server, false)
 		// when
 		result := intercept(nil, strings.Repeat("x", config.ClassifierMaxInputBytes))
@@ -372,7 +425,7 @@ func TestInterceptor(t *testing.T) {
 		assert.Empty(t, server.received(t))
 	})
 
-	t.Run("offers the knowledge-base row only when a knowledge base is set", func(t *testing.T) {
+	t.Run("offers knowledge-base only when a knowledge base is set", func(t *testing.T) {
 		testCases := []struct {
 			name     string
 			withKB   bool
@@ -390,7 +443,7 @@ func TestInterceptor(t *testing.T) {
 				// when
 				intercept(nil, "update the wiki")
 				// then
-				_, result := server.options(t, skillID)["kb-write"]
+				_, result := server.options(t, skillID)[skillset.KnowledgeBase]
 				assert.Equal(t, testCase.expected, result)
 			})
 		}
@@ -406,12 +459,12 @@ func TestInterceptor(t *testing.T) {
 		result := server.options(t, skillID)
 		assert.Equal(t, testUserSkillPurpose, result[testUserSkill])
 		assert.Contains(t, result, noneOption)
-		assert.Contains(t, result, "new-capability")
+		assert.Contains(t, result, skillset.Brainstorm)
 	})
 
 	t.Run("uses the standard model when the decision model fails", func(t *testing.T) {
 		// given
-		server := newDecisionServer(t, "new-capability")
+		server := newDecisionServer(t, skillset.Brainstorm)
 		server.status = http.StatusBadRequest
 		intercept := newInterceptor(t, server, false)
 		// when
@@ -446,7 +499,7 @@ func TestInterceptor(t *testing.T) {
 		for _, testCase := range testCases {
 			t.Run(testCase.name, func(t *testing.T) {
 				// given
-				server := newDecisionServer(t, "new-capability")
+				server := newDecisionServer(t, skillset.Brainstorm)
 				server.answers[testCase.question] = "deploy"
 				intercept := newInterceptor(t, server, false)
 				// when
@@ -583,7 +636,7 @@ func TestInterceptor(t *testing.T) {
 		for _, testCase := range testCases {
 			t.Run(testCase.name, func(t *testing.T) {
 				// given
-				server := newDecisionServer(t, "new-capability")
+				server := newDecisionServer(t, skillset.Brainstorm)
 				intercept := newInterceptorWithWindows(t, server, false, testCase.sizes)
 				expected := agent.Interception{Text: routedRequest, Model: testCase.expected, Effort: llm.EffortMedium}
 				// when
@@ -648,7 +701,7 @@ func TestSubagentInterceptor(t *testing.T) {
 
 	t.Run("names the model and the effort and keeps the task as it is", func(t *testing.T) {
 		// given
-		server := newDecisionServer(t, "new-capability")
+		server := newDecisionServer(t, skillset.Brainstorm)
 		server.answers[levelID] = simpleLevel
 		server.answers[effortID] = string(llm.EffortLow)
 		intercept := newSubagentInterceptor(t, server)

@@ -11,13 +11,14 @@ import (
 	"github.com/jjmrocha/ai-toolkit/llm"
 	"github.com/jjmrocha/ai-toolkit/skills"
 	"github.com/jjmrocha/go-algo/fn"
+	"github.com/jjmrocha/joe/internal/skillset"
 )
 
 const (
 	skillID     = "skill"
 	levelID     = "level"
 	effortID    = "effort"
-	noneOption  = "none"
+	noneOption  = skillset.NoSkill
 	askTimeout  = 5 * time.Second
 	skillPrefix = "/"
 )

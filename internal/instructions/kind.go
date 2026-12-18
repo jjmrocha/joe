@@ -31,10 +31,6 @@ func (k Kind) Validate() error {
 	return nil
 }
 
-func (k Kind) files(paths Paths) []string {
-	return append([]string{k.userFile(paths)}, k.repositoryFiles(paths.Repo)...)
-}
-
 func (k Kind) userFile(paths Paths) string {
 	if k == KindAgents {
 		return userAgentsFile(paths.ConfigDir)

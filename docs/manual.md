@@ -209,7 +209,7 @@ If you start a message with `/<skill>`, joe sends it as you typed it, because yo
 | Tests for existing code, no production change | `writing-unit-tests` |
 | To query or update the knowledge base | `knowledge-base` |
 
-The routing rows, the tie-breakers and the examples are in [`internal/routing/routes.go`](../internal/routing/routes.go). joe's routing has priority over the "When NOT to use" section of a skill.
+The decision model chooses a skill by its name and by the `description` in its `SKILL.md`. The tie-breakers and the examples are in [`internal/routing/routes.go`](../internal/routing/routes.go). joe's routing has priority over the "When NOT to use" section of a skill.
 
 ### The loop
 
@@ -230,7 +230,7 @@ The entry skills load these skills at the step that needs them.
 
 ### Your own skills
 
-To add your own skills, list their names in `skills` in the profile. joe loads each one from `~/.config/joe/skills/<name>/SKILL.md`. joe rejects a name that is the same as one of its twelve skills. Each of your skills is one more option for the decision model, and its `description` tells the decision model what it does.
+To add your own skills, list their names in `skills` in the profile. joe loads each one from `~/.config/joe/skills/<name>/SKILL.md`. joe rejects a name that is the same as one of its twelve skills, and it rejects the name `none`. Each of your skills is one more option for the decision model, and its `description` tells the decision model what it does.
 
 ### Skill updates
 
@@ -343,7 +343,7 @@ joe copies your instruction files into its prompt without changes. It reads them
 
 If two files do not agree, the later file has priority. joe's own instructions have priority over all of them. Your files can add rules or make joe's rules stricter, but they cannot override or relax joe's rules.
 
-The reviewer subagent gets the same files and uses their rules as review criteria. It ignores rules about how to talk to you and rules about tools that it does not have. The explorer and the researcher do not get your files.
+The reviewer subagent gets only the repository's files: `<repo>/CLAUDE.md` and `<repo>/CLAUDE.local.md`, or `<repo>/AGENTS.md` and `<repo>/AGENTS.local.md`. It does not get your user-level file. It uses the rules in those files as review criteria. It ignores rules about how to talk to you and rules about tools that it does not have. The explorer and the researcher do not get your files.
 
 joe does not follow imports. For example, it passes `@RTK.md` to the model as text.
 
@@ -433,6 +433,7 @@ joe validates the full profile before the session opens, and it shows all faults
 |---|---|---|
 | `skill folder not found: …` | A skill is missing from `coding-skills/`, or one of your skills is missing from `skills/`. The message lists all missing skills | For one of joe's skills, delete `coding-skills/`, and joe clones its pinned version again. For one of your skills, add its folder to `skills/` or remove its name from `skills` |
 | `skill is one of joe's own` | `skills` names one of joe's twelve skills | Remove the name from `skills` |
+| `skill name is reserved: none` | A skill has the name `none` in the frontmatter of its `SKILL.md` | Give the skill a different name, and update `skills` in the profile |
 | `clone skills: …` | The clone on the first run failed. The message from git is above this message | Check the network and `git`. Then run joe again. joe tries only the clone again |
 | `update skills: …` | joe could not move `coding-skills/` to its pinned version. The message from git is above this message | If you are offline after an upgrade, connect and start joe again. If your changes block the checkout, commit or discard them. You can also delete `coding-skills/`, and joe clones it again |
 | `profile not found` | You ran `joe <name>`, and `<name>.json` does not exist | Create the file. Setup writes only `default.json` |
@@ -456,7 +457,7 @@ joe validates the full profile before the session opens, and it shows all faults
 | `debug: …` | `-debug` could not create `~/.config/joe/debug` | Check the permissions of `~/.config/joe` |
 
 - If an `mcps-on` server does not start, joe continues. It shows the error before the chat opens, and `/mcp` shows the server as `off`. To try again, use `/mcp on <name>`.
-- To start again from the beginning, delete `~/.config/joe`, or only `default.json`. If setup stopped before the end, it completes on the next run. Setup never overwrites an existing `AGENTS.md`.
+- To start again from the beginning, delete `~/.config/joe`, or only `default.json`. If setup stopped before it wrote `default.json`, the next run asks the questions again. Setup never overwrites an existing `AGENTS.md`.
 
 ---
 
@@ -467,7 +468,6 @@ joe validates the full profile before the session opens, and it shows all faults
 | `build` | Builds joe into `./bin` |
 | `clean` | Removes `./bin` |
 | `test` | Runs all tests with the race detector |
-| `bench` | Runs the benchmarks |
 | `lint` | Runs golangci-lint. You need v2.14.0 or later, because older builds cannot read the export data of Go 1.27.2 |
 | `deps` | Updates the dependencies |
 | `tidy` | Tidies `go.mod` |

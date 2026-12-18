@@ -137,6 +137,21 @@ func TestLoad(t *testing.T) {
 		require.NoError(t, err)
 		assert.Empty(t, result)
 	})
+
+	t.Run("reads a user-level file that links outside the repository", func(t *testing.T) {
+		// given
+		paths := testPaths(t)
+		target := writeFile(t, t.TempDir(), "CLAUDE.md", terse)
+		link := filepath.Join(paths.Home, ".claude", "CLAUDE.md")
+		require.NoError(t, os.MkdirAll(filepath.Dir(link), 0o750))
+		require.NoError(t, os.Symlink(target, link))
+		expected := []Block{{Path: link, Content: terse}}
+		// when
+		result, err := Load(KindClaude, paths)
+		// then
+		require.NoError(t, err)
+		assert.Equal(t, expected, result)
+	})
 }
 
 func TestLoadRepository(t *testing.T) {
@@ -179,6 +194,33 @@ func TestLoadRepository(t *testing.T) {
 		// then
 		require.NoError(t, err)
 		assert.Empty(t, result)
+	})
+
+	t.Run("rejects a file that links outside the repository", func(t *testing.T) {
+		// given
+		paths := testPaths(t)
+		target := writeFile(t, paths.Home, "secret", terse)
+		require.NoError(t, os.MkdirAll(paths.Repo, 0o750))
+		require.NoError(t, os.Symlink(target, filepath.Join(paths.Repo, "CLAUDE.md")))
+		// when
+		result, err := LoadRepository(KindClaude, paths.Repo)
+		// then
+		assert.Error(t, err)
+		assert.Nil(t, result)
+	})
+
+	t.Run("reads a file that links inside the repository", func(t *testing.T) {
+		// given
+		paths := testPaths(t)
+		writeFile(t, paths.Repo, "AGENTS.md", useTestify)
+		link := filepath.Join(paths.Repo, "CLAUDE.md")
+		require.NoError(t, os.Symlink("AGENTS.md", link))
+		expected := []Block{{Path: link, Content: useTestify}}
+		// when
+		result, err := LoadRepository(KindClaude, paths.Repo)
+		// then
+		require.NoError(t, err)
+		assert.Equal(t, expected, result)
 	})
 }
 

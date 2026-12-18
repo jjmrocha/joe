@@ -28,6 +28,9 @@ func buildState(history []llm.Message, userInput string) (string, bool) {
 	}
 
 	room := config.ClassifierMaxInputBytes - len(message) - len(element(lastReplyTag, ""))
+	if room <= 0 {
+		return message, true
+	}
 
 	return element(lastReplyTag, tail(reply, room)) + message, true
 }
