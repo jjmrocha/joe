@@ -48,6 +48,11 @@ func TestStatusFormatter(t *testing.T) {
 			repo:     fakeRepo{branch: "main", changed: true},
 			expected: "profile: work · joe (main*) · ctx: 25%",
 		},
+		{
+			name:     "leaves out the change mark when there is no branch",
+			repo:     fakeRepo{changed: true},
+			expected: "profile: work · joe · ctx: 25%",
+		},
 	}
 
 	for _, testCase := range testCases {

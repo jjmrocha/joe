@@ -58,7 +58,7 @@ func TestWatch(t *testing.T) {
 		// given
 		dir := t.TempDir()
 		failing := filepath.Join(t.TempDir(), "failing")
-		fakeGit(t, "if [ -e "+failing+" ]; then exit 1; fi\ncase \"$3\" in status) echo '?? notes.md';; *) echo main;; esac\n")
+		fakeGit(t, "if [ -e "+failing+" ]; then exit 1; fi\ncase \"$4\" in status) echo '?? notes.md';; *) echo main;; esac\n")
 		status := Watch(t.Context(), dir, refreshEvery)
 		expected := "main"
 		// when
@@ -180,6 +180,17 @@ func TestStatus_Changed(t *testing.T) {
 		result := status.Changed()
 		// then
 		assert.False(t, result)
+	})
+
+	t.Run("reads the changes without locking the index", func(t *testing.T) {
+		// given
+		dir := t.TempDir()
+		fakeGit(t, "case \"$*\" in --no-optional-locks*status*) echo ' M main.go';; *status*) ;; *) echo main;; esac\n")
+		status := Watch(t.Context(), dir, refreshEvery)
+		// when
+		result := status.Changed()
+		// then
+		assert.True(t, result)
 	})
 
 	t.Run("sees a change after the interval", func(t *testing.T) {

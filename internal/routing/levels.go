@@ -86,7 +86,7 @@ func (l Levels) Default() (model string, effort llm.Effort) {
 	return standard.model, acceptedEffort(llm.EffortMedium, standard.efforts)
 }
 
-func (l Levels) StatusLine(tokens int) string {
+func (l Levels) ContextUse(tokens int) string {
 	percent := float64(tokens) * 100 / float64(largestWindow(l.levels).window)
 
 	return fmt.Sprintf("ctx: %.0f%%", percent)

@@ -88,7 +88,7 @@ func hasChanges(ctx context.Context, path string) (bool, error) {
 }
 
 func git(ctx context.Context, path string, args ...string) (string, error) {
-	out, err := exec.CommandContext(ctx, "git", append([]string{"-C", path}, args...)...).Output() //nolint:gosec // callers pass fixed git subcommands; the path is the workspace folder from Path
+	out, err := exec.CommandContext(ctx, "git", append([]string{"--no-optional-locks", "-C", path}, args...)...).Output() //nolint:gosec // callers pass fixed git subcommands; the path is the workspace folder from Path
 	if err != nil {
 		return "", err
 	}

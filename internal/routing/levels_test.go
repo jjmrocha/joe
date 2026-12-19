@@ -63,7 +63,7 @@ func TestLevels_Default(t *testing.T) {
 	}
 }
 
-func TestLevels_StatusLine(t *testing.T) {
+func TestLevels_ContextUse(t *testing.T) {
 	testCases := []struct {
 		name     string
 		sizes    windows
@@ -96,7 +96,7 @@ func TestLevels_StatusLine(t *testing.T) {
 			levels, err := NewLevels(t.Context(), testCase.sizes.infos(), testModels)
 			require.NoError(t, err)
 			// when
-			result := levels.StatusLine(testCase.tokens)
+			result := levels.ContextUse(testCase.tokens)
 			// then
 			assert.Equal(t, testCase.expected, result)
 		})
