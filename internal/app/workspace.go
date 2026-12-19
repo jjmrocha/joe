@@ -15,8 +15,11 @@ import (
 	"github.com/jjmrocha/joe/internal/skillset"
 )
 
+const repoRefresh = 3 * time.Second
+
 type workspace struct {
 	repoPath         string
+	repoStatus       *repo.Status
 	sessions         *session.Store
 	skills           *skills.Collection
 	history          []llm.Message
@@ -60,6 +63,7 @@ func loadWorkspace(ctx context.Context, cfg Config) (*workspace, error) {
 
 	return &workspace{
 		repoPath:         repoPath,
+		repoStatus:       repo.Watch(ctx, repoPath, repoRefresh),
 		sessions:         sessions,
 		skills:           skillCollection,
 		history:          history,

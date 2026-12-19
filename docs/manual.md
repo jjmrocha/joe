@@ -97,7 +97,7 @@ Older profiles list both servers under `mcps`. If your profile does this, remove
 
 Run joe from the repository that you want it to work on. joe works at the git root, and Serena's project is already active. Outside a repository, or without `git`, joe uses the current directory.
 
-The status line below the input shows your three models. It also shows how much of the context window of the largest model the conversation uses. For example: `complex: z-ai/glm-5.3 · standard: z-ai/glm-5.3-flash · simple: z-ai/glm-5.3-flash · ctx: 12%`.
+The status line below the input shows the profile in use, the name of the folder joe works in, and its git branch. A `*` after the branch means that the folder has changes that are not committed, new files included. It also shows how much of the context window of the largest model the conversation uses. For example: `profile: default · joe (main*) · ctx: 12%`. joe reads the branch and the changes again every 3 seconds. Outside a git repository, the status line shows no branch.
 
 The line below each reply starts with the model and the effort that joe used for that reply. For example: `z-ai/glm-5.3-flash · medium · 2 tool calls · 1s llm · ↑1.20K ↓412 tokens`.
 

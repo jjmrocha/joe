@@ -71,22 +71,22 @@ func TestLevels_StatusLine(t *testing.T) {
 		expected string
 	}{
 		{
-			name:     "shows the three levels and the use of the biggest context window",
+			name:     "shows the use of the biggest context window",
 			sizes:    windows{simple: 100_000, standard: 200_000, complex: 400_000},
 			tokens:   50_000,
-			expected: "complex: glm-max · standard: glm-air · simple: glm-flash · ctx: 12%",
+			expected: "ctx: 12%",
 		},
 		{
 			name:     "shows no use before the first reply",
 			sizes:    windows{simple: 100_000, standard: 200_000, complex: 400_000},
 			tokens:   0,
-			expected: "complex: glm-max · standard: glm-air · simple: glm-flash · ctx: 0%",
+			expected: "ctx: 0%",
 		},
 		{
 			name:     "measures the use against the biggest window whatever level holds it",
 			sizes:    windows{simple: 100_000, standard: 500_000, complex: 200_000},
 			tokens:   50_000,
-			expected: "complex: glm-max · standard: glm-air · simple: glm-flash · ctx: 10%",
+			expected: "ctx: 10%",
 		},
 	}
 

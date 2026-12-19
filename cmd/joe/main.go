@@ -51,10 +51,11 @@ func main() {
 	}
 
 	appCfg := app.Config{
-		Profile:   cfg,
-		Dirs:      dirs,
-		SessionID: args.SessionID,
-		Debug:     args.Debug,
+		Profile:     cfg,
+		ProfileName: args.Profile,
+		Dirs:        dirs,
+		SessionID:   args.SessionID,
+		Debug:       args.Debug,
 	}
 
 	if err := app.Run(ctx, appCfg); err != nil {

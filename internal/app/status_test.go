@@ -1,0 +1,66 @@
+package app
+
+import (
+	"context"
+	"testing"
+
+	"github.com/jjmrocha/ai-chat/chat"
+	"github.com/jjmrocha/ai-toolkit/llm"
+	"github.com/jjmrocha/joe/internal/config"
+	"github.com/jjmrocha/joe/internal/routing"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+type contextWindow int
+
+func (w contextWindow) ModelInfo(_ context.Context, model string) (llm.ModelInfo, error) {
+	return llm.ModelInfo{Name: model, ContextSize: int(w)}, nil
+}
+
+type fakeRepo struct {
+	branch  string
+	changed bool
+}
+
+func (r fakeRepo) Branch() string { return r.branch }
+
+func (r fakeRepo) Changed() bool { return r.changed }
+
+func TestStatusFormatter(t *testing.T) {
+	testCases := []struct {
+		name     string
+		repo     fakeRepo
+		expected string
+	}{
+		{
+			name:     "shows the profile and the folder name before the context use",
+			repo:     fakeRepo{},
+			expected: "profile: work · joe · ctx: 25%",
+		},
+		{
+			name:     "shows the branch in brackets after the folder name",
+			repo:     fakeRepo{branch: "main"},
+			expected: "profile: work · joe (main) · ctx: 25%",
+		},
+		{
+			name:     "marks the branch when the folder has uncommitted changes",
+			repo:     fakeRepo{branch: "main", changed: true},
+			expected: "profile: work · joe (main*) · ctx: 25%",
+		},
+	}
+
+	for _, testCase := range testCases {
+		t.Run(testCase.name, func(t *testing.T) {
+			// given
+			models := config.Models{Simple: "glm-flash", Standard: "glm-air", Complex: "glm-max"}
+			levels, err := routing.NewLevels(t.Context(), contextWindow(200_000), models)
+			require.NoError(t, err)
+			formatter := statusFormatter("work", "/Users/dev/projects/joe", testCase.repo, levels)
+			// when
+			result := formatter(chat.StatusInfo{Tokens: 50_000})
+			// then
+			assert.Equal(t, testCase.expected, result)
+		})
+	}
+}

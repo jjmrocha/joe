@@ -13,10 +13,11 @@ import (
 )
 
 type Config struct {
-	Profile   *config.Config
-	Dirs      config.Dirs
-	SessionID string
-	Debug     bool
+	Profile     *config.Config
+	ProfileName string
+	Dirs        config.Dirs
+	SessionID   string
+	Debug       bool
 }
 
 func Run(ctx context.Context, cfg Config) error {
@@ -56,7 +57,7 @@ func Run(ctx context.Context, cfg Config) error {
 	}
 
 	// Initialize the chat
-	chatAgent := newChat(ws, main, team, m.levels, cfg.Profile.KBPath)
+	chatAgent := newChat(cfg, ws, main, team, m.levels)
 
 	main.startSession(ws, cfg.SessionID)
 
@@ -76,9 +77,9 @@ func attachDebugger(sessions *session.Store, main session.IDSource, team *subage
 	return nil
 }
 
-func newChat(ws *workspace, main *mainAgent, team *subagents.Team, levels routing.Levels, kbPath string) *chat.Chat {
+func newChat(cfg Config, ws *workspace, main *mainAgent, team *subagents.Team, levels routing.Levels) *chat.Chat {
 	options := buildCommands(&commandsRequest{
-		kbPath:     kbPath,
+		kbPath:     cfg.Profile.KBPath,
 		sessions:   ws.sessions,
 		mcpManager: main.mcpManager,
 		skills:     ws.skills,
@@ -86,7 +87,7 @@ func newChat(ws *workspace, main *mainAgent, team *subagents.Team, levels routin
 	})
 	options = append(options,
 		team.ChatOption(),
-		chat.WithStatusFormatter(func(info chat.StatusInfo) string { return levels.StatusLine(info.Tokens) }),
+		chat.WithStatusFormatter(statusFormatter(cfg.ProfileName, ws.repoPath, ws.repoStatus, levels)),
 		chat.WithTelemetryFormatter(telemetryFormatter),
 	)
 

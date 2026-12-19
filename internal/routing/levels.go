@@ -87,15 +87,9 @@ func (l Levels) Default() (model string, effort llm.Effort) {
 }
 
 func (l Levels) StatusLine(tokens int) string {
-	models := fmt.Sprintf("complex: %s · standard: %s · simple: %s", l.model(complexLevel), l.model(standardLevel), l.model(simpleLevel))
-
 	percent := float64(tokens) * 100 / float64(largestWindow(l.levels).window)
 
-	return fmt.Sprintf("%s · ctx: %.0f%%", models, percent)
-}
-
-func (l Levels) model(id string) string {
-	return pickLevel(id, l.levels).model
+	return fmt.Sprintf("ctx: %.0f%%", percent)
 }
 
 func newLevel(id, description string, info llm.ModelInfo) level {
