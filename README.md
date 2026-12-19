@@ -12,49 +12,13 @@ Named after [Joe Armstrong](https://en.wikipedia.org/wiki/Joe_Armstrong_(program
 
 [Why joe](#why-joe-the-workflow) · [What makes it practical](#what-makes-it-practical) · [Is joe for you?](#is-joe-for-you) · [Quickstart](#quickstart) · [Manual](docs/manual.md)
 
+<img src="docs/demo.gif" alt="joe gets the request to add a /version command, loads the brainstorm skill, reads the code and the knowledge base, reports what it already decided and asks whether /version should also be a start-up flag" width="720">
+
 </div>
 
 joe is one engineer's way of building software, made into a coding agent. It brings its own
 workflow and follows it on each request, so it does not adapt to the way that you work. If
 the workflow fits you, joe enforces it for you.
-
-```
-$ joe
-
-❯ add a /version command that prints joe's version
-
-  Loading brainstorm
-
-● skill_load(skill_name="brainstorm")
-  ⎿ <6.5 KB> · 379ms
-
-  Loading knowledge-base (kb_path configured)
-
-● kbase_read(path="wiki/joe/index.md")
-  ⎿ <10.5 KB> · 240ms
-
-● find_symbol(include_body=true, name_path_pattern="buildCommands", relative_path="internal/app/commands.go")
-  ⎿ <755 B> · 303ms
-
-  ⋮ 10 more tool calls
-
-  Findings from the repo and KB:
-
-  • No version string exists anywhere in joe's code — no const, no ldflags, no debug.ReadBuildInfo use.
-  • Slash commands are registered in internal/app/commands.go (buildCommands, line 39) — the
-    pattern in wiki/ai-chat/patterns/add-slash-command.
-
-  The one real design decision is where the version value comes from:
-
-  1. Hardcoded const — bumped by hand. Simple, drifts if forgotten. (my default)
-  2. ldflags -X — set at build time. Accurate, but go run / go install print empty.
-  3. runtime/debug.ReadBuildInfo — reports (devel) for local make build.
-
-  Where should the version number come from?
-
-──────────────────────────────────────────────────────────────────────────
- 13 tool calls · 26s llm · 3s tools · ↑33.08K (87% cached) ↓616 tokens
-```
 
 ---
 
