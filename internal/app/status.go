@@ -16,7 +16,12 @@ func statusFormatter(profileName, repoPath string, state repoState, levels routi
 	folder := filepath.Base(repoPath)
 
 	return func(info chat.StatusInfo) string {
-		return "profile: " + profileName + " · " + folderLabel(folder, state) + " · " + levels.ContextUse(info.Tokens)
+		line := "profile: " + profileName + " · " + folderLabel(folder, state) + " · " + levels.ContextUse(info.Tokens)
+		if info.Subagents != "" {
+			line += " · " + info.Subagents
+		}
+
+		return line
 	}
 }
 

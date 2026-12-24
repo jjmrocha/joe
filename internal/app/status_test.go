@@ -29,9 +29,10 @@ func (r fakeRepo) Changed() bool { return r.changed }
 
 func TestStatusFormatter(t *testing.T) {
 	testCases := []struct {
-		name     string
-		repo     fakeRepo
-		expected string
+		name      string
+		repo      fakeRepo
+		subagents string
+		expected  string
 	}{
 		{
 			name:     "shows the profile and the folder name before the context use",
@@ -53,6 +54,12 @@ func TestStatusFormatter(t *testing.T) {
 			repo:     fakeRepo{changed: true},
 			expected: "profile: work · joe · ctx: 25%",
 		},
+		{
+			name:      "ends with the running subagents",
+			repo:      fakeRepo{},
+			subagents: "sub-agents: 2 (90.12K tokens)",
+			expected:  "profile: work · joe · ctx: 25% · sub-agents: 2 (90.12K tokens)",
+		},
 	}
 
 	for _, testCase := range testCases {
@@ -63,7 +70,7 @@ func TestStatusFormatter(t *testing.T) {
 			require.NoError(t, err)
 			formatter := statusFormatter("work", "/Users/dev/projects/joe", testCase.repo, levels)
 			// when
-			result := formatter(chat.StatusInfo{Tokens: 50_000})
+			result := formatter(chat.StatusInfo{Tokens: 50_000, Subagents: testCase.subagents})
 			// then
 			assert.Equal(t, testCase.expected, result)
 		})

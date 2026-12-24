@@ -39,7 +39,7 @@ const (
 	reviewerName      = "reviewer"
 	researcherName    = "researcher"
 	dateTool          = "current_date"
-	runningSubagents  = "sub-agents: "
+	subagentCount     = "sub-agents: "
 	overlapTimeout    = 5 * time.Second
 )
 
@@ -444,8 +444,8 @@ func TestTeam_ChatOption(t *testing.T) {
 		runSubagent(t, toolBox, explorerName)
 		// then
 		require.Len(t, result, 1)
-		assert.Contains(t, result[0], runningSubagents)
-		assert.NotContains(t, chatCore.StatusText(), runningSubagents)
+		assert.Contains(t, result[0], subagentCount+"1")
+		assert.Contains(t, chatCore.StatusText(), subagentCount+"0")
 	})
 
 	t.Run("leaves the status line without subagents when no subagent is enabled", func(t *testing.T) {
@@ -457,7 +457,7 @@ func TestTeam_ChatOption(t *testing.T) {
 		// when
 		chatCore := chat.New("JOE", newMainAgent(t), team.ChatOption())
 		// then
-		assert.NotContains(t, chatCore.StatusText(), runningSubagents)
+		assert.NotContains(t, chatCore.StatusText(), subagentCount)
 	})
 }
 
