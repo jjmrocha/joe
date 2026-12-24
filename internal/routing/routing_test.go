@@ -166,7 +166,9 @@ func newSkillCollection(t *testing.T, userSkills map[string]string) *skills.Coll
 
 	collection := skills.NewCollection()
 
-	for _, name := range slices.Compact(slices.Sorted(slices.Values(entrySkills(true)))) {
+	supporting := []string{skillset.CodingDiscipline, skillset.DesigningInterfaces, skillset.DesigningTopDown}
+
+	for _, name := range slices.Compact(slices.Sorted(slices.Values(slices.Concat(entrySkills(true), supporting)))) {
 		addSkill(t, collection, name, purposeOf(name))
 	}
 
@@ -307,8 +309,25 @@ func TestInterceptor(t *testing.T) {
 		}
 	})
 
-	t.Run("asks about a message that starts with a slash but names no option", func(t *testing.T) {
-		for _, message := range []string{"/tmp/x fails to open", "/test-driven-development add a flag"} {
+	t.Run("sends a message that names a loaded skill as typed when routing never picks that skill", func(t *testing.T) {
+		for _, name := range []string{skillset.CodingDiscipline, skillset.DesigningInterfaces, skillset.DesigningTopDown, skillset.KnowledgeBase} {
+			t.Run(name, func(t *testing.T) {
+				// given
+				server := newDecisionServer(t, skillset.Brainstorm)
+				intercept := newInterceptor(t, server, false)
+				// when
+				result := intercept(nil, "/"+name+" split Load")
+				// then
+				requests := server.received(t)
+				require.Len(t, requests, 1)
+				assert.Empty(t, result.Text)
+				assert.NotContains(t, requests[0].Questions, skillID)
+			})
+		}
+	})
+
+	t.Run("asks about a message that starts with a slash but names no loaded skill", func(t *testing.T) {
+		for _, message := range []string{"/tmp/x fails to open", "/test-driven-development add a flag", "/none of this works", "/ is full"} {
 			t.Run(message, func(t *testing.T) {
 				// given
 				server := newDecisionServer(t, skillset.Brainstorm)

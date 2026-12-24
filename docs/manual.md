@@ -97,7 +97,7 @@ Older profiles list both servers under `mcps`. If your profile does this, remove
 
 Run joe from the repository that you want it to work on. joe works at the git root, and Serena's project is already active. Outside a repository, or without `git`, joe uses the current directory.
 
-The status line below the input shows the profile in use, the name of the folder joe works in, and its git branch. A `*` after the branch means that the folder has changes that are not committed, new files included. It also shows how much of the context window of the largest model the conversation uses. For example: `profile: default · joe (main*) · ctx: 12% · sub-agents: 0`. joe reads the branch and the changes again every 3 seconds. Outside a git repository, the status line shows no branch. The line ends with the number of subagents that are running. While they run, it also shows the tokens that they use, for example `sub-agents: 2 (90.12K tokens)`. If the profile enables no subagent, the line leaves this part out.
+The status line below the input shows the profile in use, the name of the folder joe works in, and its git branch. A `*` after the branch means that the folder has changes that are not committed, new files included. It also shows how much of the context window of the largest model the conversation uses. For example: `profile: default · joe (main*) · ctx: 12% · sub-agents: 0`. joe reads the branch and the changes again every 3 seconds. Outside a git repository, the status line shows no branch. The line ends with the number of subagents that are running. While they run, it also shows the tokens that they use, for example `sub-agents: 2 (90.12K tokens)`. If the profile enables no subagent, the line leaves this part out. If the classifier fails, the line ends with the number of failed requests, for example `classifier failures: 3` (see [Guard](#guard)).
 
 The line below each reply starts with the model and the effort that joe used for that reply. For example: `z-ai/glm-5.3-flash · medium · 2 tool calls · 1s llm · ↑1.20K ↓412 tokens`.
 
@@ -302,7 +302,7 @@ Before each tool call, joe sends the tool, its arguments and the session rules t
 
 If the classifier gives a probability of 0.8 or more that a call breaks a rule, joe refuses the call with `rejected by joe`. The agent then stops and tells you what joe refused, and it does not try a different route. If the classifier input for a call is more than 64,000 bytes, joe refuses the call with `rejected by joe: the request is too big`.
 
-The guard fails open. If the classifier returns an error or takes more than five seconds, the call runs. Thus, the guard is only a second line of defence.
+The guard fails open. If the classifier returns an error or takes more than five seconds, the call runs. Thus, the guard is only a second line of defence. The status line then shows `classifier failures: <number>`. The number counts all failed classifier requests since joe started: tool calls that ran without a check, and messages that joe sent without selecting a skill, a model or an effort.
 
 On the first call to a tool, joe also asks the classifier whether *any* call to that tool can break the rules. If the classifier says no, for example for `current_date`, joe does not check that tool again until joe exits. `/clear` does not reset this. The classifier makes this decision from the description of the tool. Thus, an MCP server can make the classifier trust a tool that is not safe.
 
@@ -454,6 +454,7 @@ joe validates the full profile before the session opens, and it shows all faults
 | `coding tools: …` | Serena did not start. Usually, `uvx` is not on `PATH` | Install [uv](https://github.com/astral-sh/uv). Then make sure that `uvx` runs |
 | `invalid session id` / `session not found` | `-resume` got an id that is not valid or that joe does not know | Use the id from a file in `~/.config/joe/sessions/` |
 | `session belongs to another repository` | You used `-resume` outside the repository of the session | Run joe from that repository |
+| `classifier failures: <number>` in the status line | The classifier returned an error or took more than five seconds. The guard did not check those tool calls | Check `classifier.model`, `classifier.base-url` and the API key in the profile, and check that the provider is available |
 | `debug: …` | `-debug` could not create `~/.config/joe/debug` | Check the permissions of `~/.config/joe` |
 
 - If an `mcps-on` server does not start, joe continues. It shows the error before the chat opens, and `/mcp` shows the server as `off`. To try again, use `/mcp on <name>`.

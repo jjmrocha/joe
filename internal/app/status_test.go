@@ -32,6 +32,7 @@ func TestStatusFormatter(t *testing.T) {
 		name      string
 		repo      fakeRepo
 		subagents string
+		failures  int64
 		expected  string
 	}{
 		{
@@ -60,6 +61,13 @@ func TestStatusFormatter(t *testing.T) {
 			subagents: "sub-agents: 2 (90.12K tokens)",
 			expected:  "profile: work · joe · ctx: 25% · sub-agents: 2 (90.12K tokens)",
 		},
+		{
+			name:      "ends with the classifier failures",
+			repo:      fakeRepo{},
+			subagents: "sub-agents: 0",
+			failures:  3,
+			expected:  "profile: work · joe · ctx: 25% · sub-agents: 0 · classifier failures: 3",
+		},
 	}
 
 	for _, testCase := range testCases {
@@ -68,7 +76,9 @@ func TestStatusFormatter(t *testing.T) {
 			models := config.Models{Simple: "glm-flash", Standard: "glm-air", Complex: "glm-max"}
 			levels, err := routing.NewLevels(t.Context(), contextWindow(200_000), models)
 			require.NoError(t, err)
-			formatter := statusFormatter("work", "/Users/dev/projects/joe", testCase.repo, levels)
+			classifier := newCountingClassifier(nil)
+			classifier.failures.Store(testCase.failures)
+			formatter := statusFormatter("work", "/Users/dev/projects/joe", testCase.repo, levels, classifier)
 			// when
 			result := formatter(chat.StatusInfo{Tokens: 50_000, Subagents: testCase.subagents})
 			// then

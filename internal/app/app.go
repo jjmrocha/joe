@@ -7,7 +7,6 @@ import (
 	"github.com/jjmrocha/ai-chat/chat"
 	"github.com/jjmrocha/ai-chat/ui"
 	"github.com/jjmrocha/joe/internal/config"
-	"github.com/jjmrocha/joe/internal/routing"
 	"github.com/jjmrocha/joe/internal/session"
 	"github.com/jjmrocha/joe/internal/subagents"
 )
@@ -57,7 +56,7 @@ func Run(ctx context.Context, cfg Config) error {
 	}
 
 	// Initialize the chat
-	chatAgent := newChat(cfg, ws, main, team, m.levels)
+	chatAgent := newChat(cfg, ws, main, team, m)
 
 	main.startSession(ws, cfg.SessionID)
 
@@ -77,7 +76,7 @@ func attachDebugger(sessions *session.Store, main session.IDSource, team *subage
 	return nil
 }
 
-func newChat(cfg Config, ws *workspace, main *mainAgent, team *subagents.Team, levels routing.Levels) *chat.Chat {
+func newChat(cfg Config, ws *workspace, main *mainAgent, team *subagents.Team, m *models) *chat.Chat {
 	options := buildCommands(&commandsRequest{
 		kbPath:     cfg.Profile.KBPath,
 		sessions:   ws.sessions,
@@ -87,7 +86,7 @@ func newChat(cfg Config, ws *workspace, main *mainAgent, team *subagents.Team, l
 	})
 	options = append(options,
 		team.ChatOption(),
-		chat.WithStatusFormatter(statusFormatter(cfg.ProfileName, ws.repoPath, ws.repoStatus, levels)),
+		chat.WithStatusFormatter(statusFormatter(cfg.ProfileName, ws.repoPath, ws.repoStatus, m.levels, m.classifier)),
 		chat.WithTelemetryFormatter(telemetryFormatter),
 	)
 

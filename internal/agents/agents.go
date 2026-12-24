@@ -6,7 +6,6 @@ import (
 	"slices"
 
 	"github.com/jjmrocha/ai-toolkit/agent"
-	"github.com/jjmrocha/ai-toolkit/decision"
 	"github.com/jjmrocha/ai-toolkit/llm"
 	"github.com/jjmrocha/ai-toolkit/mcp"
 	"github.com/jjmrocha/ai-toolkit/packs"
@@ -21,7 +20,7 @@ type Env struct {
 	Dirs       config.Dirs
 	LLM        *llm.LLM
 	Agent      agent.Config
-	Classifier *decision.Decision
+	Classifier guard.Classifier
 	RepoPath   string
 	KBPath     string
 }

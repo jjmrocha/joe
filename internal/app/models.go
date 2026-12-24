@@ -15,7 +15,7 @@ import (
 type models struct {
 	llm        *llm.LLM
 	levels     routing.Levels
-	classifier *decision.Decision
+	classifier *countingClassifier
 }
 
 func openModels(ctx context.Context, profile *config.Config) (*models, error) {
@@ -34,7 +34,7 @@ func openModels(ctx context.Context, profile *config.Config) (*models, error) {
 		return nil, fmt.Errorf("classifier: %w", err)
 	}
 
-	return &models{llm: llmClient, levels: levels, classifier: classifier}, nil
+	return &models{llm: llmClient, levels: levels, classifier: newCountingClassifier(classifier)}, nil
 }
 
 func (m *models) env(cfg Config, ws *workspace, interceptor agent.Interceptor) agents.Env {
