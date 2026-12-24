@@ -3,6 +3,7 @@ package guard
 import (
 	"context"
 	"fmt"
+	"sync"
 	"time"
 
 	"github.com/jjmrocha/ai-toolkit/decision"
@@ -56,6 +57,7 @@ func newInterceptor(c Classifier, paths Paths) tools.Interceptor {
 type interceptor struct {
 	classifier   Classifier
 	constraints  []string
+	verdictMu    sync.Mutex
 	toolVerdicts *cache.LRUCache[string, bool]
 }
 
@@ -116,7 +118,17 @@ func (i *interceptor) rememberToolVerdict(toolName string, resp *decision.Respon
 
 	_, callBlocked := callViolation(resp)
 
-	i.toolVerdicts.Put(toolName, risk < toolSafeThreshold && !callBlocked)
+	safe := risk < toolSafeThreshold && !callBlocked
+
+	i.verdictMu.Lock()
+	defer i.verdictMu.Unlock()
+
+	known, classified := i.toolVerdicts.Get(toolName)
+	if classified && !known {
+		return
+	}
+
+	i.toolVerdicts.Put(toolName, safe)
 }
 
 func callViolation(resp *decision.Response) (violation float64, blocked bool) {

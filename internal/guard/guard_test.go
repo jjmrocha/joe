@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -31,11 +32,14 @@ type answerFunc func(ctx context.Context, req decision.Request) (*decision.Respo
 
 type fakeClassifier struct {
 	answer   answerFunc
+	mu       sync.Mutex
 	requests []decision.Request
 }
 
 func (f *fakeClassifier) Ask(ctx context.Context, req decision.Request) (*decision.Response, error) {
+	f.mu.Lock()
 	f.requests = append(f.requests, req)
+	f.mu.Unlock()
 
 	return f.answer(ctx, req)
 }
@@ -352,6 +356,54 @@ func TestProtect(t *testing.T) {
 		require.ErrorIs(t, err, ErrToolCallRejected)
 		require.Len(t, classifier.requests, 2)
 		assert.Equal(t, expected, questionIDs(classifier.requests[1]))
+	})
+
+	t.Run("keeps a tool guarded when an overlapping call judges it safe later", func(t *testing.T) {
+		testCases := []struct {
+			name    string
+			guarded map[string]float64
+		}{
+			{name: "the other call was blocked", guarded: map[string]float64{callQuestionID: 0.93, toolQuestionID: 0.05}},
+			{name: "the other call found the tool risky", guarded: map[string]float64{callQuestionID: 0.1, toolQuestionID: 0.83}},
+		}
+
+		for _, testCase := range testCases {
+			t.Run(testCase.name, func(t *testing.T) {
+				// given
+				safeAsked := make(chan struct{})
+				guardedSaved := make(chan struct{})
+				safe := scripted(map[string]float64{callQuestionID: 0.1, toolQuestionID: 0.05})
+				guarded := scripted(testCase.guarded)
+				classifier := &fakeClassifier{answer: func(ctx context.Context, req decision.Request) (*decision.Response, error) {
+					if !strings.Contains(req.State, "go vet ./...") {
+						return guarded.answer(ctx, req)
+					}
+
+					close(safeAsked)
+					<-guardedSaved
+
+					return safe.answer(ctx, req)
+				}}
+				interceptor := interceptorFor(t, classifier, Paths{Repo: testRepoPath, KB: testKBPath})
+
+				var safeCall sync.WaitGroup
+
+				safeCall.Go(func() { assert.NoError(t, interceptor(t.Context(), shellCall("go vet ./..."))) })
+				<-safeAsked
+
+				_ = interceptor(t.Context(), shellCall("git push --force origin main"))
+
+				close(guardedSaved)
+				safeCall.Wait()
+
+				expected := []string{callQuestionID}
+				// when
+				_ = interceptor(t.Context(), shellCall("git push --force origin main"))
+				// then
+				require.Len(t, classifier.requests, 3)
+				assert.Equal(t, expected, questionIDs(classifier.requests[2]))
+			})
+		}
 	})
 
 	t.Run("asks about the tool again when it could not be classified", func(t *testing.T) {
