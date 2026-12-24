@@ -35,10 +35,10 @@ var (
 )
 
 func Protect(toolBox *tools.ToolBox, classifier Classifier, paths Paths) {
-	toolBox.SetInterceptor(newInterceptor(classifier, toolBox, paths))
+	toolBox.SetInterceptor(newInterceptor(classifier, paths))
 }
 
-func newInterceptor(c Classifier, toolBox *tools.ToolBox, paths Paths) tools.Interceptor {
+func newInterceptor(c Classifier, paths Paths) tools.Interceptor {
 	toolVerdicts, err := cache.NewLRUCache[string, bool](cache.WithCapacity(cacheCapacity))
 	if err != nil {
 		panic(err)
@@ -46,7 +46,6 @@ func newInterceptor(c Classifier, toolBox *tools.ToolBox, paths Paths) tools.Int
 
 	i := &interceptor{
 		classifier:   c,
-		toolBox:      toolBox,
 		constraints:  Constraints(paths),
 		toolVerdicts: toolVerdicts,
 	}
@@ -56,17 +55,11 @@ func newInterceptor(c Classifier, toolBox *tools.ToolBox, paths Paths) tools.Int
 
 type interceptor struct {
 	classifier   Classifier
-	toolBox      *tools.ToolBox
 	constraints  []string
 	toolVerdicts *cache.LRUCache[string, bool]
 }
 
-func (i *interceptor) check(ctx context.Context, call llm.ToolCall) error {
-	tool, found := i.toolBox.Tool(call.Name)
-	if !found {
-		return nil
-	}
-
+func (i *interceptor) check(ctx context.Context, tool llm.Tool, call llm.ToolCall) error {
 	safe, classified := i.toolVerdicts.Get(call.Name)
 	if safe {
 		return nil

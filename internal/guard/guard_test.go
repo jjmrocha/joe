@@ -245,6 +245,24 @@ func TestProtect(t *testing.T) {
 		assert.Zero(t, runs)
 	})
 
+	t.Run("checks a tool added to a copy of the toolbox", func(t *testing.T) {
+		// given
+		classifier := answering(0.99)
+		toolBox := tools.NewToolBox()
+		Protect(toolBox, classifier, Paths{Repo: testRepoPath, KB: testKBPath})
+
+		runToolBox := toolBox.Clone()
+		runs := 0
+		addShellTool(t, runToolBox, &runs)
+		// when
+		_, err := runToolBox.Execute(t.Context(), shellCall("rm -rf /"))
+		// then
+		require.ErrorIs(t, err, ErrToolCallRejected)
+		assert.Zero(t, runs)
+		require.Len(t, classifier.requests, 1)
+		assert.Contains(t, classifier.requests[0].State, "Run a command line")
+	})
+
 	t.Run("does not ask about a tool the box does not hold", func(t *testing.T) {
 		// given
 		classifier := answering(0.1)
