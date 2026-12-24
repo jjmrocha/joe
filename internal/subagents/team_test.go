@@ -6,7 +6,10 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/jjmrocha/ai-chat/chat"
 	"github.com/jjmrocha/ai-toolkit/agent"
@@ -36,6 +39,8 @@ const (
 	reviewerName      = "reviewer"
 	researcherName    = "researcher"
 	dateTool          = "current_date"
+	runningSubagents  = "sub-agents: "
+	overlapTimeout    = 5 * time.Second
 )
 
 func newModel(t *testing.T, onChat func()) *llm.LLM {
@@ -61,29 +66,28 @@ func newModel(t *testing.T, onChat func()) *llm.LLM {
 	return model
 }
 
-type builds struct {
-	envs   []agents.Env
-	specs  []agents.Spec
-	built  []*agents.Runtime
-	onChat func()
+type openings struct {
+	envs     []agents.Env
+	specs    []agents.Spec
+	toolkits []*agents.Toolkit
 }
 
-func (b *builds) closed() []bool {
-	return fn.Map(b.built, func(built *agents.Runtime) bool {
-		_, found := built.ToolBox.Tool(dateTool)
+func (o *openings) closed() []bool {
+	return fn.Map(o.toolkits, func(toolkit *agents.Toolkit) bool {
+		_, found := toolkit.ToolBox.Tool(dateTool)
 		return !found
 	})
 }
 
-func fakeBuild(t *testing.T, failures ...error) *builds {
+func fakeOpenToolkit(t *testing.T, failures ...error) *openings {
 	t.Helper()
 
-	recorded := &builds{onChat: func() {}}
+	recorded := &openings{}
 
-	previous := buildAgent
-	t.Cleanup(func() { buildAgent = previous })
+	previous := openToolkit
+	t.Cleanup(func() { openToolkit = previous })
 
-	buildAgent = func(_ context.Context, env agents.Env, spec agents.Spec) (*agents.Runtime, error) {
+	openToolkit = func(_ context.Context, env agents.Env, spec agents.Spec) (*agents.Toolkit, error) {
 		index := len(recorded.specs)
 		recorded.envs = append(recorded.envs, env)
 		recorded.specs = append(recorded.specs, spec)
@@ -92,14 +96,14 @@ func fakeBuild(t *testing.T, failures ...error) *builds {
 			return nil, failures[index]
 		}
 
-		fakeEnv := agents.Env{LLM: newModel(t, func() { recorded.onChat() }), Model: "test", Classifier: newClassifier(t)}
+		fakeEnv := agents.Env{Classifier: newClassifier(t)}
 
-		built, err := agents.Build(t.Context(), fakeEnv, agents.Spec{Tools: []agents.ToolSet{agents.Date}})
+		toolkit, err := agents.OpenToolkit(t.Context(), fakeEnv, agents.Spec{Tools: []agents.ToolSet{agents.Date}})
 		require.NoError(t, err)
 
-		recorded.built = append(recorded.built, built)
+		recorded.toolkits = append(recorded.toolkits, toolkit)
 
-		return built, nil
+		return toolkit, nil
 	}
 
 	return recorded
@@ -126,7 +130,7 @@ func newClassifier(t *testing.T) *decision.Decision {
 
 func newConfig(explorerOn, reviewerOn, researcherOn bool) Config {
 	return Config{
-		Env: agents.Env{RepoPath: testRepoPath, KBPath: testKBPath},
+		Env: agents.Env{Agent: agent.Config{Model: testStandardModel}, RepoPath: testRepoPath, KBPath: testKBPath},
 		Subagents: config.Subagents{
 			Explorer:   config.Subagent{Enabled: explorerOn},
 			Reviewer:   config.Subagent{Enabled: reviewerOn},
@@ -147,7 +151,7 @@ func runSubagent(t *testing.T, toolBox *tools.ToolBox, name string) {
 func TestStart(t *testing.T) {
 	t.Run("adds no subagent tool when no subagent is enabled", func(t *testing.T) {
 		// given
-		recorded := fakeBuild(t)
+		recorded := fakeOpenToolkit(t)
 		toolBox := tools.NewToolBox()
 		// when
 		team, err := Start(t.Context(), toolBox, newConfig(false, false, false))
@@ -180,7 +184,7 @@ func TestStart(t *testing.T) {
 		for _, testCase := range testCases {
 			t.Run(testCase.name, func(t *testing.T) {
 				// given
-				fakeBuild(t)
+				fakeOpenToolkit(t)
 				toolBox := tools.NewToolBox()
 				// when
 				team, err := Start(t.Context(), toolBox, testCase.config)
@@ -202,17 +206,15 @@ func TestStart(t *testing.T) {
 
 	t.Run("builds every enabled subagent from the shared environment and its own spec", func(t *testing.T) {
 		// given
-		recorded := fakeBuild(t)
+		recorded := fakeOpenToolkit(t)
 		cfg := newConfig(true, true, true)
 		cfg.Env = agents.Env{
-			Dirs:        config.DirsAt("/home/me/.config/joe"),
-			LLM:         newModel(t, func() {}),
-			Model:       testStandardModel,
-			Effort:      testDefaultEffort,
-			Interceptor: chooseModel,
-			Classifier:  newClassifier(t),
-			RepoPath:    testRepoPath,
-			KBPath:      testKBPath,
+			Dirs:       config.DirsAt("/home/me/.config/joe"),
+			LLM:        newModel(t, func() {}),
+			Agent:      agent.Config{Model: testStandardModel, Effort: testDefaultEffort, Interceptor: chooseModel},
+			Classifier: newClassifier(t),
+			RepoPath:   testRepoPath,
+			KBPath:     testKBPath,
 		}
 		expectedSpecs := []agents.Spec{
 			explorer.New(explorer.Config{RepoPath: testRepoPath, KBPath: testKBPath}).Spec(),
@@ -227,12 +229,12 @@ func TestStart(t *testing.T) {
 		assert.Equal(t, expectedSpecs, recorded.specs)
 
 		expectedEnv := cfg.Env
-		expectedEnv.Interceptor = nil
+		expectedEnv.Agent.Interceptor = nil
 
 		for _, result := range recorded.envs {
-			assert.Equal(t, testChosenModel, result.Interceptor(t.Context(), nil, "task").Model)
+			assert.Equal(t, testChosenModel, result.Agent.Interceptor(t.Context(), nil, "task").Model)
 
-			result.Interceptor = nil
+			result.Agent.Interceptor = nil
 			assert.Equal(t, expectedEnv, result)
 		}
 	})
@@ -253,9 +255,10 @@ func TestStart(t *testing.T) {
 		for _, testCase := range testCases {
 			t.Run(testCase.name, func(t *testing.T) {
 				// given
-				recorded := fakeBuild(t)
+				recorded := fakeOpenToolkit(t)
 				toolBox := tools.NewToolBox()
 				cfg := testCase.config
+				cfg.Env.LLM = newModel(t, func() {})
 				cfg.RepoInstructions = repoInstructions
 
 				team, err := Start(t.Context(), toolBox, cfg)
@@ -270,7 +273,7 @@ func TestStart(t *testing.T) {
 				// then
 				require.NotEmpty(t, result)
 
-				expected := testCase.member.Prompt(recorded.built[0].ToolInstructions())
+				expected := testCase.member.Prompt(recorded.toolkits[0].ToolInstructions())
 				assert.Equal(t, llm.SystemMessage{Content: expected}, result[0])
 			})
 		}
@@ -292,7 +295,7 @@ func TestStart(t *testing.T) {
 		for _, testCase := range testCases {
 			t.Run(testCase.name, func(t *testing.T) {
 				// given
-				recorded := fakeBuild(t, testCase.failures...)
+				recorded := fakeOpenToolkit(t, testCase.failures...)
 				toolBox := tools.NewToolBox()
 				// when
 				_, err := Start(t.Context(), toolBox, newConfig(true, true, true))
@@ -310,7 +313,7 @@ func TestStart(t *testing.T) {
 
 	t.Run("shows each subagent as it starts", func(t *testing.T) {
 		// given
-		fakeBuild(t)
+		fakeOpenToolkit(t)
 		line := &fakeProgress{}
 		cfg := newConfig(true, true, true)
 		cfg.Progress = line
@@ -339,6 +342,74 @@ func TestStart(t *testing.T) {
 		t.Cleanup(team.Close)
 		assert.Empty(t, line.texts)
 	})
+
+	t.Run("runs each task on the model the interceptor picks", func(t *testing.T) {
+		// given
+		fakeOpenToolkit(t)
+		toolBox := tools.NewToolBox()
+		cfg := newConfig(true, false, false)
+		cfg.Env.LLM = newModel(t, func() {})
+		cfg.Env.Agent.Interceptor = chooseModel
+
+		team, err := Start(t.Context(), toolBox, cfg)
+		require.NoError(t, err)
+		t.Cleanup(team.Close)
+
+		var messages []llm.Message
+
+		team.SetDebugger(func(_ string, run []llm.Message, _ error) { messages = run })
+		// when
+		runSubagent(t, toolBox, explorerName)
+		// then
+		require.NotEmpty(t, messages)
+		result, isReply := messages[len(messages)-1].(llm.AssistantMessage)
+		require.True(t, isReply)
+		assert.Equal(t, testChosenModel, result.Model)
+	})
+
+	t.Run("runs one subagent twice at the same time", func(t *testing.T) {
+		// given
+		fakeOpenToolkit(t)
+		toolBox := tools.NewToolBox()
+
+		var (
+			running atomic.Int32
+			overlap = make(chan struct{})
+		)
+
+		cfg := newConfig(true, false, false)
+		cfg.Env.LLM = newModel(t, func() {
+			if running.Add(1) == 2 {
+				close(overlap)
+			}
+
+			select {
+			case <-overlap:
+			case <-time.After(overlapTimeout):
+				t.Error("the other run did not start")
+			}
+		})
+
+		team, err := Start(t.Context(), toolBox, cfg)
+		require.NoError(t, err)
+		t.Cleanup(team.Close)
+
+		call := llm.ToolCall{Name: "subagent", Arguments: map[string]any{"agent": explorerName, "prompt": "find Run"}}
+		results := make([]*llm.ToolMessage, 2)
+		errs := make([]error, 2)
+		// when
+		var runs sync.WaitGroup
+		for i := range results {
+			runs.Go(func() { results[i], errs[i] = toolBox.Execute(t.Context(), call) })
+		}
+
+		runs.Wait()
+		// then
+		for i, result := range results {
+			require.NoError(t, errs[i])
+			assert.Contains(t, result.Content, "the answer")
+		}
+	})
 }
 
 func newMainAgent(t *testing.T) *agent.Agent {
@@ -351,38 +422,42 @@ func newMainAgent(t *testing.T) *agent.Agent {
 }
 
 func TestTeam_ChatOption(t *testing.T) {
-	t.Run("shows the explorer's progress in the chat while it runs", func(t *testing.T) {
+	t.Run("counts the explorer in the chat's status line while it runs", func(t *testing.T) {
 		// given
-		recorded := fakeBuild(t)
+		fakeOpenToolkit(t)
 		toolBox := tools.NewToolBox()
 
-		team, err := Start(t.Context(), toolBox, newConfig(true, false, false))
+		var (
+			chatCore *chat.Chat
+			result   []string
+		)
+
+		cfg := newConfig(true, false, false)
+		cfg.Env.LLM = newModel(t, func() { result = append(result, chatCore.StatusText()) })
+
+		team, err := Start(t.Context(), toolBox, cfg)
 		require.NoError(t, err)
 		t.Cleanup(team.Close)
 
-		chatCore := chat.New("JOE", newMainAgent(t), team.ChatOption())
-
-		var result []string
-
-		recorded.onChat = func() { result = append(result, chatCore.Progress().Subagent) }
+		chatCore = chat.New("JOE", newMainAgent(t), team.ChatOption())
 		// when
 		runSubagent(t, toolBox, explorerName)
 		// then
 		require.Len(t, result, 1)
-		assert.NotEmpty(t, result[0])
-		assert.Empty(t, chatCore.Progress().Subagent)
+		assert.Contains(t, result[0], runningSubagents)
+		assert.NotContains(t, chatCore.StatusText(), runningSubagents)
 	})
 
-	t.Run("leaves the chat without a subagent line when no subagent is enabled", func(t *testing.T) {
+	t.Run("leaves the status line without subagents when no subagent is enabled", func(t *testing.T) {
 		// given
-		fakeBuild(t)
+		fakeOpenToolkit(t)
 
 		team, err := Start(t.Context(), tools.NewToolBox(), newConfig(false, false, false))
 		require.NoError(t, err)
 		// when
 		chatCore := chat.New("JOE", newMainAgent(t), team.ChatOption())
 		// then
-		assert.Empty(t, chatCore.Progress().Subagent)
+		assert.NotContains(t, chatCore.StatusText(), runningSubagents)
 	})
 }
 
@@ -395,10 +470,13 @@ type debuggedRun struct {
 func TestTeam_SetDebugger(t *testing.T) {
 	t.Run("gives the debugger each run of an enabled subagent", func(t *testing.T) {
 		// given
-		fakeBuild(t)
+		fakeOpenToolkit(t)
 		toolBox := tools.NewToolBox()
 
-		team, err := Start(t.Context(), toolBox, newConfig(true, false, false))
+		cfg := newConfig(true, false, false)
+		cfg.Env.LLM = newModel(t, func() {})
+
+		team, err := Start(t.Context(), toolBox, cfg)
 		require.NoError(t, err)
 		t.Cleanup(team.Close)
 
@@ -428,7 +506,7 @@ func TestTeam_SetDebugger(t *testing.T) {
 func TestTeam_Close(t *testing.T) {
 	t.Run("removes the subagent tool and closes the explorer's tools", func(t *testing.T) {
 		// given
-		recorded := fakeBuild(t)
+		recorded := fakeOpenToolkit(t)
 		toolBox := tools.NewToolBox()
 
 		team, err := Start(t.Context(), toolBox, newConfig(true, false, false))
@@ -443,7 +521,7 @@ func TestTeam_Close(t *testing.T) {
 
 	t.Run("does nothing when called again", func(t *testing.T) {
 		// given
-		recorded := fakeBuild(t)
+		recorded := fakeOpenToolkit(t)
 
 		team, err := Start(t.Context(), tools.NewToolBox(), newConfig(true, false, false))
 		require.NoError(t, err)

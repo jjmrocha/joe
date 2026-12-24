@@ -41,13 +41,11 @@ func (m *models) env(cfg Config, ws *workspace, interceptor agent.Interceptor) a
 	model, effort := m.levels.Default()
 
 	return agents.Env{
-		Dirs:        cfg.Dirs,
-		LLM:         m.llm,
-		Model:       model,
-		Effort:      effort,
-		Interceptor: interceptor,
-		Classifier:  m.classifier,
-		RepoPath:    ws.repoPath,
-		KBPath:      cfg.Profile.KBPath,
+		Dirs:       cfg.Dirs,
+		LLM:        m.llm,
+		Agent:      agent.Config{Model: model, Effort: effort, Interceptor: interceptor},
+		Classifier: m.classifier,
+		RepoPath:   ws.repoPath,
+		KBPath:     cfg.Profile.KBPath,
 	}
 }

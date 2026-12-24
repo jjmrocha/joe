@@ -19,12 +19,12 @@ import (
 	"github.com/jjmrocha/joe/internal/instructions"
 )
 
-var buildAgent = agents.Build
+var openToolkit = agents.OpenToolkit
 
 type Team struct {
 	manager      *subagent.Manager
 	subagentTool packs.ToolPack
-	members      []*agents.Runtime
+	toolkits     []*agents.Toolkit
 	once         sync.Once
 }
 
@@ -95,12 +95,12 @@ func enabledMembers(cfg Config) []member {
 }
 
 func (t *Team) register(ctx context.Context, manager *subagent.Manager, env agents.Env, m member) error {
-	built, err := buildAgent(ctx, env, m.Spec())
+	toolkit, err := openToolkit(ctx, env, m.Spec())
 	if err != nil {
 		return err
 	}
 
-	t.members = append(t.members, built)
+	t.toolkits = append(t.toolkits, toolkit)
 
 	// Register the subagent
 	info := m.Info()
@@ -108,10 +108,11 @@ func (t *Team) register(ctx context.Context, manager *subagent.Manager, env agen
 	return manager.Register(subagent.Config{
 		Name:        info.Name,
 		Description: info.Description,
-		Prompt:      m.Prompt(built.ToolInstructions()),
-		Agent:       built.Agent,
-		ToolBox:     built.ToolBox,
-		Skills:      built.Skills,
+		Prompt:      m.Prompt(toolkit.ToolInstructions()),
+		LLM:         env.LLM,
+		Agent:       env.Agent,
+		ToolBox:     toolkit.ToolBox,
+		Skills:      toolkit.Skills,
 	})
 }
 
@@ -133,8 +134,8 @@ func (t *Team) Close() {
 			_ = t.subagentTool.Close()
 		}
 
-		for _, m := range slices.Backward(t.members) {
-			m.CloseTools()
+		for _, toolkit := range slices.Backward(t.toolkits) {
+			toolkit.Close()
 		}
 	})
 }

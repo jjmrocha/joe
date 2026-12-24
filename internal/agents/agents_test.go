@@ -149,8 +149,7 @@ func newEnv(t *testing.T, server *modelServer) Env {
 	return Env{
 		Dirs:       config.DirsAt(t.TempDir()),
 		LLM:        newLLM(t, server.url),
-		Model:      testModel,
-		Effort:     llm.EffortLow,
+		Agent:      agent.Config{Model: testModel, Effort: llm.EffortLow},
 		Classifier: fakeClassifier(t, safeVerdict),
 		RepoPath:   testRepoPath,
 	}
@@ -243,7 +242,7 @@ func installSkill(t *testing.T, dirs config.Dirs, name string) {
 	require.NoError(t, os.WriteFile(filepath.Join(folder, "SKILL.md"), []byte(content), 0o600))
 }
 
-func instructionNames(built *Runtime) []string {
+func instructionNames(built *Toolkit) []string {
 	return fn.Map(built.ToolInstructions(), func(instruction mcp.Instruction) string { return instruction.Name })
 }
 
@@ -257,7 +256,7 @@ func ask(t *testing.T, built *Runtime, message string) {
 	require.NoError(t, err)
 }
 
-func TestBuild(t *testing.T) {
+func TestOpenToolkit(t *testing.T) {
 	t.Run("opens the spec's tool sets in its order", func(t *testing.T) {
 		// given
 		fakeToolSets(t, failures{})
@@ -265,10 +264,10 @@ func TestBuild(t *testing.T) {
 		spec := Spec{Tools: []ToolSet{CodingReadOnly, Date, Shell, Web, Library}, Guard: guard.Paths{Repo: testRepoPath}}
 		expected := []string{serenaPack, "date", "shell", webPack, libraryPack}
 		// when
-		result, err := Build(t.Context(), env, spec)
+		result, err := OpenToolkit(t.Context(), env, spec)
 		// then
 		require.NoError(t, err)
-		t.Cleanup(result.CloseTools)
+		t.Cleanup(result.Close)
 		assert.Equal(t, expected, instructionNames(result))
 	})
 
@@ -288,10 +287,10 @@ func TestBuild(t *testing.T) {
 				result := fakeToolSets(t, failures{})
 				env := newEnv(t, newModelServer(t))
 				// when
-				built, err := Build(t.Context(), env, Spec{Tools: []ToolSet{testCase.set}})
+				built, err := OpenToolkit(t.Context(), env, Spec{Tools: []ToolSet{testCase.set}})
 				// then
 				require.NoError(t, err)
-				t.Cleanup(built.CloseTools)
+				t.Cleanup(built.Close)
 				assert.Equal(t, []packs.CodingConfig{testCase.expected}, result.coding)
 			})
 		}
@@ -302,10 +301,10 @@ func TestBuild(t *testing.T) {
 		result := fakeToolSets(t, failures{})
 		env := newEnv(t, newModelServer(t))
 		// when
-		built, err := Build(t.Context(), env, Spec{Tools: []ToolSet{Web, Library}})
+		built, err := OpenToolkit(t.Context(), env, Spec{Tools: []ToolSet{Web, Library}})
 		// then
 		require.NoError(t, err)
-		t.Cleanup(built.CloseTools)
+		t.Cleanup(built.Close)
 		assert.Equal(t, []packs.WebConfig{{NoToolPrefix: true}}, result.web)
 		assert.Equal(t, []packs.LibraryConfig{{NoToolPrefix: true}}, result.library)
 	})
@@ -330,10 +329,10 @@ func TestBuild(t *testing.T) {
 				env := newEnv(t, newModelServer(t))
 				env.KBPath = t.TempDir()
 				// when
-				result, err := Build(t.Context(), env, Spec{Tools: []ToolSet{testCase.set}})
+				result, err := OpenToolkit(t.Context(), env, Spec{Tools: []ToolSet{testCase.set}})
 				// then
 				require.NoError(t, err)
-				t.Cleanup(result.CloseTools)
+				t.Cleanup(result.Close)
 
 				for _, name := range testCase.offered {
 					_, found := result.ToolBox.Tool(name)
@@ -353,7 +352,7 @@ func TestBuild(t *testing.T) {
 		env := newEnv(t, newModelServer(t))
 		installSkill(t, env.Dirs, skillset.KnowledgeBase)
 		// when
-		result, err := Build(t.Context(), env, Spec{Skills: []string{skillset.KnowledgeBase}})
+		result, err := OpenToolkit(t.Context(), env, Spec{Skills: []string{skillset.KnowledgeBase}})
 		// then
 		require.NoError(t, err)
 		assert.Equal(t, []string{skillset.KnowledgeBase}, result.Skills.Skills())
@@ -363,7 +362,7 @@ func TestBuild(t *testing.T) {
 		// given
 		env := newEnv(t, newModelServer(t))
 		// when
-		result, err := Build(t.Context(), env, Spec{})
+		result, err := OpenToolkit(t.Context(), env, Spec{})
 		// then
 		require.NoError(t, err)
 		assert.Nil(t, result.Skills)
@@ -374,7 +373,7 @@ func TestBuild(t *testing.T) {
 		result := fakeToolSets(t, failures{})
 		env := newEnv(t, newModelServer(t))
 		// when
-		_, err := Build(t.Context(), env, Spec{Skills: []string{skillset.KnowledgeBase}, Tools: []ToolSet{CodingReadOnly}})
+		_, err := OpenToolkit(t.Context(), env, Spec{Skills: []string{skillset.KnowledgeBase}, Tools: []ToolSet{CodingReadOnly}})
 		// then
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "skills: ")
@@ -405,7 +404,7 @@ func TestBuild(t *testing.T) {
 				env := newEnv(t, newModelServer(t))
 				env.KBPath = testCase.kbPath
 				// when
-				_, err := Build(t.Context(), env, Spec{Tools: testCase.tools})
+				_, err := OpenToolkit(t.Context(), env, Spec{Tools: testCase.tools})
 				// then
 				require.Error(t, err)
 				assert.Contains(t, err.Error(), testCase.expectedPrefix)
@@ -413,7 +412,9 @@ func TestBuild(t *testing.T) {
 			})
 		}
 	})
+}
 
+func TestBuild(t *testing.T) {
 	t.Run("looks up the model through the given client", func(t *testing.T) {
 		// given
 		server := newModelServer(t)
@@ -470,7 +471,7 @@ func TestBuild(t *testing.T) {
 			t.Run(testCase.name, func(t *testing.T) {
 				// given
 				env := newEnv(t, newModelServer(t))
-				env.Interceptor = testCase.interceptor
+				env.Agent.Interceptor = testCase.interceptor
 
 				built, err := Build(t.Context(), env, Spec{})
 				require.NoError(t, err)
@@ -495,7 +496,7 @@ func TestBuild(t *testing.T) {
 
 		built, err := Build(t.Context(), env, Spec{Tools: []ToolSet{CodingReadOnly}, Guard: guard.Paths{Repo: testRepoPath}})
 		require.NoError(t, err)
-		t.Cleanup(built.CloseTools)
+		t.Cleanup(built.Close)
 		// when
 		ask(t, built, "find Run")
 		// then
@@ -510,12 +511,12 @@ func (noInstructionsPack) Close() error { return nil }
 
 func (noInstructionsPack) Instructions() *mcp.Instruction { return nil }
 
-func TestRuntime_ToolInstructions(t *testing.T) {
+func TestToolkit_ToolInstructions(t *testing.T) {
 	t.Run("lists the instructions of the packs that have some, in their order", func(t *testing.T) {
 		// given
 		var closed []string
 
-		built := &Runtime{packs: []packs.ToolPack{
+		built := &Toolkit{packs: []packs.ToolPack{
 			&fakePack{name: serenaPack, closed: &closed},
 			noInstructionsPack{},
 			&fakePack{name: webPack, closed: &closed},
@@ -546,17 +547,17 @@ func TestRuntime_Close(t *testing.T) {
 	})
 }
 
-func TestRuntime_CloseTools(t *testing.T) {
+func TestToolkit_Close(t *testing.T) {
 	t.Run("closes the packs, last opened first", func(t *testing.T) {
 		// given
 		var result []string
 
-		built := &Runtime{packs: []packs.ToolPack{
+		built := &Toolkit{packs: []packs.ToolPack{
 			&fakePack{name: serenaPack, closed: &result},
 			&fakePack{name: webPack, closed: &result},
 		}}
 		// when
-		built.CloseTools()
+		built.Close()
 		// then
 		assert.Equal(t, []string{webPack, serenaPack}, result)
 	})

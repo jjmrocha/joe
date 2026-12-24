@@ -18,14 +18,12 @@ import (
 )
 
 type Env struct {
-	Dirs        config.Dirs
-	LLM         *llm.LLM
-	Model       string
-	Effort      llm.Effort
-	Interceptor agent.Interceptor
-	Classifier  *decision.Decision
-	RepoPath    string
-	KBPath      string
+	Dirs       config.Dirs
+	LLM        *llm.LLM
+	Agent      agent.Config
+	Classifier *decision.Decision
+	RepoPath   string
+	KBPath     string
 }
 
 type Spec struct {
@@ -35,13 +33,38 @@ type Spec struct {
 }
 
 type Runtime struct {
-	Agent   *agent.Agent
+	*Toolkit
+	Agent *agent.Agent
+}
+
+type Toolkit struct {
 	ToolBox *tools.ToolBox
 	Skills  *skills.Collection
 	packs   []packs.ToolPack
 }
 
 func Build(ctx context.Context, env Env, spec Spec) (*Runtime, error) {
+	toolkit, err := OpenToolkit(ctx, env, spec)
+	if err != nil {
+		return nil, err
+	}
+
+	// Initialize the agent
+	ag, err := agent.New(ctx, env.Agent, env.LLM)
+	if err != nil {
+		toolkit.Close()
+		return nil, fmt.Errorf("agent: %w", err)
+	}
+
+	return &Runtime{Toolkit: toolkit, Agent: ag}, nil
+}
+
+func (r *Runtime) Close() {
+	r.Agent.Close()
+	r.Toolkit.Close()
+}
+
+func OpenToolkit(ctx context.Context, env Env, spec Spec) (*Toolkit, error) {
 	// Initialize the skills collection
 	skillCollection, err := loadSkills(env.Dirs, spec.Skills)
 	if err != nil {
@@ -59,22 +82,13 @@ func Build(ctx context.Context, env Env, spec Spec) (*Runtime, error) {
 		return nil, err
 	}
 
-	// Initialize the agent
-	agentCfg := agent.Config{Model: env.Model, Effort: env.Effort, Interceptor: env.Interceptor}
-
-	ag, err := agent.New(ctx, agentCfg, env.LLM)
-	if err != nil {
-		closePacks(opened)
-		return nil, fmt.Errorf("agent: %w", err)
-	}
-
-	return &Runtime{Agent: ag, ToolBox: toolBox, Skills: skillCollection, packs: opened}, nil
+	return &Toolkit{ToolBox: toolBox, Skills: skillCollection, packs: opened}, nil
 }
 
-func (r *Runtime) ToolInstructions() []mcp.Instruction {
+func (t *Toolkit) ToolInstructions() []mcp.Instruction {
 	var instructions []mcp.Instruction
 
-	for _, pack := range r.packs {
+	for _, pack := range t.packs {
 		if instruction := pack.Instructions(); instruction != nil {
 			instructions = append(instructions, *instruction)
 		}
@@ -83,13 +97,8 @@ func (r *Runtime) ToolInstructions() []mcp.Instruction {
 	return instructions
 }
 
-func (r *Runtime) Close() {
-	r.Agent.Close()
-	r.CloseTools()
-}
-
-func (r *Runtime) CloseTools() {
-	closePacks(r.packs)
+func (t *Toolkit) Close() {
+	closePacks(t.packs)
 }
 
 func loadSkills(dirs config.Dirs, names []string) (*skills.Collection, error) {

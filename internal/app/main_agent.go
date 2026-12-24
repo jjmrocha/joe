@@ -40,7 +40,7 @@ func startMainAgent(ctx context.Context, cfg Config, ws *workspace, m *models, l
 	// Initialize the  MCP manager
 	mcpManager, err := newMCPManager(runtime.ToolBox, profile.MCPClients())
 	if err != nil {
-		runtime.CloseTools()
+		runtime.Close()
 		return nil, fmt.Errorf("mcp: %w", err)
 	}
 
