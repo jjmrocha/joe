@@ -60,25 +60,29 @@ func TestParse(t *testing.T) {
 		}
 	})
 
-	t.Run("rejects a malformed command line", func(t *testing.T) {
-		cases := map[string][]string{
-			"unknown flag":                {otherFlag},
-			"resume without a session":    {resumeFlag},
-			"profile then a session":      {profile, sessionID},
-			"flag then resume":            {otherFlag, resumeFlag, sessionID},
-			"profile then another flag":   {profile, otherFlag, sessionID},
-			"more arguments than allowed": {profile, resumeFlag, sessionID, "extra"},
-			"debug twice":                 {debugFlag, debugFlag},
-			"debug then resume alone":     {debugFlag, resumeFlag},
-			"debug between resume and id": {resumeFlag, debugFlag, sessionID},
+	t.Run("rejects a malformed command line and names the argument", func(t *testing.T) {
+		cases := map[string]struct {
+			args     []string
+			rejected string
+		}{
+			"unknown flag":                {args: []string{otherFlag}, rejected: otherFlag},
+			"resume without a session":    {args: []string{resumeFlag}, rejected: resumeFlag},
+			"profile then a session":      {args: []string{profile, sessionID}, rejected: sessionID},
+			"flag then resume":            {args: []string{otherFlag, resumeFlag, sessionID}, rejected: otherFlag},
+			"profile then another flag":   {args: []string{profile, otherFlag, sessionID}, rejected: otherFlag},
+			"more arguments than allowed": {args: []string{profile, resumeFlag, sessionID, "extra"}, rejected: "extra"},
+			"debug twice":                 {args: []string{debugFlag, debugFlag}, rejected: debugFlag},
+			"debug then resume alone":     {args: []string{debugFlag, resumeFlag}, rejected: resumeFlag},
+			"debug between resume and id": {args: []string{resumeFlag, debugFlag, sessionID}, rejected: sessionID},
 		}
 
-		for name, args := range cases {
+		for name, tc := range cases {
 			t.Run(name, func(t *testing.T) {
 				// when
-				result, err := Parse(args)
+				result, err := Parse(tc.args)
 				// then
 				require.ErrorIs(t, err, ErrUsage)
+				require.EqualError(t, err, "invalid command line: "+tc.rejected)
 				assert.Nil(t, result)
 			})
 		}
@@ -93,10 +97,10 @@ func TestUsage(t *testing.T) {
 			"\n" +
 			"       profile   string   name of the profile (defaults to 'default')\n" +
 			"       -resume   string   id of an exported session to resume\n" +
-			"       -debug             save each subagent run to ~/.config/joe/debug\n" +
+			"       -debug             save each subagent run to /srv/config/joe/debug\n" +
 			"       -help              this message\n"
 		// when
-		Usage(&out)
+		Usage(&out, "/srv/config/joe/debug")
 		// then
 		assert.Equal(t, expected, out.String())
 	})

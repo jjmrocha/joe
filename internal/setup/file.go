@@ -12,9 +12,12 @@ func createFile(path string, content []byte) error {
 		return err
 	}
 
-	defer func() { _ = file.Close() }()
+	_, writeErr := file.Write(content)
 
-	_, err = file.Write(content)
+	err = errors.Join(writeErr, file.Close())
+	if err != nil {
+		_ = os.Remove(path)
+	}
 
 	return err
 }

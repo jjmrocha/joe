@@ -40,3 +40,42 @@ func TestClassifierProviders(t *testing.T) {
 		assert.Equal(t, expected, result)
 	})
 }
+
+func TestRequiresAPIKey(t *testing.T) {
+	testCases := []struct {
+		provider llm.Provider
+		expected bool
+	}{
+		{provider: llm.ProviderOpenRouter, expected: true},
+		{provider: llm.ProviderAnthropic, expected: true},
+		{provider: llm.ProviderOllama, expected: false},
+		{provider: llm.ProviderLlamaCpp, expected: false},
+	}
+
+	for _, testCase := range testCases {
+		t.Run("chat provider "+string(testCase.provider), func(t *testing.T) {
+			// when
+			result := RequiresAPIKey(testCase.provider)
+			// then
+			assert.Equal(t, testCase.expected, result)
+		})
+	}
+
+	classifierCases := []struct {
+		provider decision.Provider
+		expected bool
+	}{
+		{provider: decision.ProviderOpenRouter, expected: true},
+		{provider: decision.ProviderOllama, expected: false},
+		{provider: decision.ProviderLlamaCpp, expected: false},
+	}
+
+	for _, testCase := range classifierCases {
+		t.Run("classifier provider "+string(testCase.provider), func(t *testing.T) {
+			// when
+			result := RequiresAPIKey(testCase.provider)
+			// then
+			assert.Equal(t, testCase.expected, result)
+		})
+	}
+}

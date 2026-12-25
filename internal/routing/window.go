@@ -8,7 +8,10 @@ import (
 	"github.com/jjmrocha/go-algo/fn"
 )
 
-const maxWindowPercent = 60
+const (
+	maxWindowPercent = 60
+	bytesPerToken    = 4
+)
 
 func conversationTokens(history []llm.Message) int {
 	for _, message := range slices.Backward(history) {
@@ -18,6 +21,10 @@ func conversationTokens(history []llm.Message) int {
 	}
 
 	return 0
+}
+
+func estimatedTokens(text string) int {
+	return len(text) / bytesPerToken
 }
 
 func fittingLevels(levels []level, tokens int) []level {

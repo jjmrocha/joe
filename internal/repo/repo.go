@@ -11,7 +11,7 @@ import (
 )
 
 func Path(ctx context.Context) (string, error) {
-	out, err := exec.CommandContext(ctx, "git", "rev-parse", "--show-toplevel").Output()
+	out, err := gitCommand(ctx, "rev-parse", "--show-toplevel").Output()
 	if err != nil {
 		if isOutsideRepository(err) {
 			return os.Getwd()
@@ -26,6 +26,13 @@ func Path(ctx context.Context) (string, error) {
 	}
 
 	return repoPath, nil
+}
+
+func gitCommand(ctx context.Context, args ...string) *exec.Cmd {
+	cmd := exec.CommandContext(ctx, "git", args...) //nolint:gosec // callers pass fixed git subcommands; the path is the workspace folder from Path
+	cmd.Env = append(os.Environ(), "LC_ALL=C")
+
+	return cmd
 }
 
 func isOutsideRepository(err error) bool {

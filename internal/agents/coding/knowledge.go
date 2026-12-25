@@ -1,5 +1,7 @@
 package coding
 
+import "fmt"
+
 const kbConfigured = `
 <knowledge-base>
 The knowledge base is a folder of Markdown outside every repository, at the
@@ -22,14 +24,14 @@ const kbNotConfigured = `
 <knowledge-base>
 No knowledge base is configured: the kbase_ tools are not registered and the
 knowledge-base skill does not apply. If a request needs the knowledge base,
-say it is not configured and that kb-path in the profile at ~/.config/joe is
-where to set it.
+say it is not configured and that kb-path in this profile is where to set it:
+%s
 </knowledge-base>
 `
 
-func buildKnowledgeBase(kbPath string) string {
+func buildKnowledgeBase(kbPath, profilePath string) string {
 	if kbPath == "" {
-		return kbNotConfigured
+		return fmt.Sprintf(kbNotConfigured, profilePath)
 	}
 
 	return kbConfigured

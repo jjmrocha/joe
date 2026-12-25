@@ -30,18 +30,18 @@ func Parse(args []string) (*Args, error) {
 			result.SessionID = args[1]
 			args = args[2:]
 		default:
-			return nil, ErrUsage
+			return nil, fmt.Errorf("%w: %s", ErrUsage, args[0])
 		}
 	}
 
 	return &result, nil
 }
 
-func Usage(w io.Writer) {
+func Usage(w io.Writer, debugDir string) {
 	_, _ = fmt.Fprintln(w, "Usage: joe [profile] [-resume <id>] [-debug]")
 	_, _ = fmt.Fprintln(w)
 	_, _ = fmt.Fprintln(w, "       profile   string   name of the profile (defaults to 'default')")
 	_, _ = fmt.Fprintln(w, "       -resume   string   id of an exported session to resume")
-	_, _ = fmt.Fprintln(w, "       -debug             save each subagent run to ~/.config/joe/debug")
+	_, _ = fmt.Fprintln(w, "       -debug             save each subagent run to "+debugDir)
 	_, _ = fmt.Fprintln(w, "       -help              this message")
 }

@@ -296,6 +296,24 @@ func TestOpenToolkit(t *testing.T) {
 		}
 	})
 
+	t.Run("runs shell commands in the repository", func(t *testing.T) {
+		// given
+		env := newEnv(t, newModelServer(t))
+		env.RepoPath = t.TempDir()
+		require.NoError(t, os.WriteFile(filepath.Join(env.RepoPath, "go.mod"), []byte("module example"), 0o600))
+
+		built, err := OpenToolkit(t.Context(), env, Spec{Tools: []ToolSet{Shell}})
+		require.NoError(t, err)
+		t.Cleanup(built.Close)
+
+		call := llm.ToolCall{ID: "call-1", Name: "shell_run", Arguments: map[string]any{"command": "cat go.mod"}}
+		// when
+		result, err := built.ToolBox.Execute(t.Context(), call)
+		// then
+		require.NoError(t, err)
+		assert.Contains(t, result.Content, "module example")
+	})
+
 	t.Run("starts the web and library tools without a prefix", func(t *testing.T) {
 		// given
 		result := fakeToolSets(t, failures{})

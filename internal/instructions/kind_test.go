@@ -28,7 +28,7 @@ func TestKinds(t *testing.T) {
 	})
 }
 
-func TestValidate(t *testing.T) {
+func TestKind_Validate(t *testing.T) {
 	t.Run("accepts the kinds joe knows", func(t *testing.T) {
 		testCases := []struct {
 			name  string

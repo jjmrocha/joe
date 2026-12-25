@@ -111,7 +111,7 @@ func askProfile(in *bufio.Reader, out io.Writer) (answers, error) {
 		return given, err
 	}
 
-	if given.provider != llm.ProviderOllama && given.provider != llm.ProviderLlamaCpp {
+	if config.RequiresAPIKey(given.provider) {
 		given.apiKeyEnv, err = askMatching(in, out, "Name of the API key variable", keyEnvPattern)
 		if err != nil {
 			return given, err
@@ -165,7 +165,7 @@ func askClassifier(in *bufio.Reader, out io.Writer, given *answers) error {
 		return err
 	}
 
-	if given.classifierProvider == decision.ProviderOllama || given.classifierProvider == decision.ProviderLlamaCpp {
+	if !config.RequiresAPIKey(given.classifierProvider) {
 		return nil
 	}
 

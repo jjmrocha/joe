@@ -2,6 +2,7 @@ package subagents
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"sync"
@@ -11,6 +12,8 @@ import (
 	"github.com/jjmrocha/ai-toolkit/packs"
 	"github.com/jjmrocha/ai-toolkit/subagent"
 	"github.com/jjmrocha/ai-toolkit/tools"
+	"github.com/jjmrocha/go-algo/fn"
+	"github.com/jjmrocha/go-algo/future"
 	"github.com/jjmrocha/joe/internal/agents"
 	"github.com/jjmrocha/joe/internal/agents/explorer"
 	"github.com/jjmrocha/joe/internal/agents/researcher"
@@ -53,12 +56,17 @@ func Start(ctx context.Context, toolBox *tools.ToolBox, cfg Config) (*Team, erro
 		return team, nil
 	}
 
+	cfg.Progress.SetText("Starting the subagents…")
+
+	if err := team.openToolkits(ctx, cfg.Env, enabled); err != nil {
+		team.Close()
+		return nil, err
+	}
+
 	manager := subagent.NewManager()
 
-	for _, m := range enabled {
-		cfg.Progress.SetText("Starting subagent " + m.Info().Name + "…")
-
-		if err := team.register(ctx, manager, cfg.Env, m); err != nil {
+	for i, m := range enabled {
+		if err := register(manager, cfg.Env, m, team.toolkits[i]); err != nil {
 			team.Close()
 			return nil, fmt.Errorf("%s: %w", m.Info().Name, err)
 		}
@@ -94,14 +102,29 @@ func enabledMembers(cfg Config) []member {
 	return enabled
 }
 
-func (t *Team) register(ctx context.Context, manager *subagent.Manager, env agents.Env, m member) error {
-	toolkit, err := openToolkit(ctx, env, m.Spec())
-	if err != nil {
-		return err
+func (t *Team) openToolkits(ctx context.Context, env agents.Env, members []member) error {
+	opening := fn.Map(members, func(m member) *future.Future[*agents.Toolkit] {
+		return future.Async(func() (*agents.Toolkit, error) {
+			return openToolkit(ctx, env, m.Spec())
+		})
+	})
+
+	var problems []error
+
+	for i, pending := range opening {
+		toolkit, err := pending.Await()
+		if err != nil {
+			problems = append(problems, fmt.Errorf("%s: %w", members[i].Info().Name, err))
+			continue
+		}
+
+		t.toolkits = append(t.toolkits, toolkit)
 	}
 
-	t.toolkits = append(t.toolkits, toolkit)
+	return errors.Join(problems...)
+}
 
+func register(manager *subagent.Manager, env agents.Env, m member, toolkit *agents.Toolkit) error {
 	// Register the subagent
 	info := m.Info()
 

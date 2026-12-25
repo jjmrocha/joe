@@ -10,6 +10,7 @@ type Config struct {
 	UserInstructions []instructions.Block
 	RepoPath         string
 	KBPath           string
+	ProfilePath      string
 	WithExplorer     bool
 	WithReviewer     bool
 	WithResearcher   bool

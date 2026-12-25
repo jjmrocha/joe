@@ -164,11 +164,11 @@ Each file contains the fields `session`, `sequence`, `agent`, `finished` (UTC), 
 In the same request that selects the skill, joe asks the decision model how difficult the work is. The answer sets two things for the message:
 
 - The model: `simple`, `standard` or `complex`, from `llm.models` in the profile.
-- The effort: `off`, `low`, `medium` or `max`. joe uses only an effort that the model accepts. If the model cannot stop reasoning, joe uses `low` instead of `off`. If the model cannot reason, joe always uses `off`.
+- The effort: `off`, `low`, `medium` or `max`. joe uses only an effort that the model accepts. If the model does not accept the selected effort, joe uses the next higher effort that it accepts. If the model cannot stop reasoning, joe uses `low` instead of `off`. If the model cannot reason, joe always uses `off`.
 
 The selection applies only to that message. If the decision model fails or takes more than five seconds, joe uses `standard` with `medium` effort. If `standard` cannot reason, the effort is `off`.
 
-joe does not offer a model when the conversation fills more than 60% of the context window of that model. joe always offers the model with the largest window.
+joe does not offer a model when the conversation and your new message fill more than 60% of the context window of that model. joe estimates the size of the new message. joe always offers the model with the largest window.
 
 On Ollama, set `num_ctx` on each model. Without it, joe cannot see the window size that Ollama really uses. Ollama then drops the oldest messages of a long conversation and gives no warning.
 

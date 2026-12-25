@@ -19,6 +19,7 @@ import (
 const (
 	testRepoPath = "/src/joe"
 	testKBPath   = "/srv/wiki"
+	testProfile  = "/srv/config/joe/work.json"
 )
 
 func newConfig(kbPath string, blocks ...instructions.Block) Config {
@@ -26,6 +27,7 @@ func newConfig(kbPath string, blocks ...instructions.Block) Config {
 		UserInstructions: blocks,
 		RepoPath:         testRepoPath,
 		KBPath:           kbPath,
+		ProfilePath:      testProfile,
 	}
 }
 
@@ -69,7 +71,7 @@ func TestMainAgent_Prompt(t *testing.T) {
 		// then
 		assert.Contains(t, result, kbConfigured)
 		assert.Contains(t, result, "with the "+"kbase_ tools only")
-		assert.NotContains(t, result, kbNotConfigured)
+		assert.NotContains(t, result, fmt.Sprintf(kbNotConfigured, testProfile))
 	})
 
 	t.Run("says no knowledge base is configured", func(t *testing.T) {
@@ -78,7 +80,7 @@ func TestMainAgent_Prompt(t *testing.T) {
 		// when
 		result := New(cfg).Prompt(nil)
 		// then
-		assert.Contains(t, result, kbNotConfigured)
+		assert.Contains(t, result, fmt.Sprintf(kbNotConfigured, testProfile))
 		assert.Contains(t, result, "the "+"kbase_ tools are not registered")
 		assert.NotContains(t, result, kbConfigured)
 		assert.NotContains(t, result, "→ knowledge-base")

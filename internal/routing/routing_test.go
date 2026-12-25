@@ -594,13 +594,13 @@ func TestInterceptor(t *testing.T) {
 			{
 				name:     "a window exactly 60% full",
 				sizes:    windows{simple: 100_000, standard: 200_000, complex: 400_000},
-				tokens:   60_000,
+				tokens:   60_000 - estimatedTokens(testRequest),
 				expected: []string{simpleLevel, standardLevel, complexLevel},
 			},
 			{
 				name:     "a window just over 60% full",
 				sizes:    windows{simple: 100_000, standard: 200_000, complex: 400_000},
-				tokens:   60_001,
+				tokens:   60_001 - estimatedTokens(testRequest),
 				expected: []string{standardLevel, complexLevel},
 			},
 			{
@@ -694,6 +694,31 @@ func TestInterceptor(t *testing.T) {
 		}
 	})
 
+	t.Run("leaves out the levels whose window has no room for the new message", func(t *testing.T) {
+		testCases := []struct {
+			name     string
+			history  []llm.Message
+			message  string
+			expected string
+		}{
+			{name: "large first message", message: strings.Repeat("x", 1_000_000), expected: testModels.Complex},
+			{name: "large message after a conversation that fits", history: conversationOfSize(110_000), message: strings.Repeat("x", 100_000), expected: testModels.Complex},
+			{name: "small message after a conversation that fits", history: conversationOfSize(110_000), message: testRequest, expected: testModels.Standard},
+		}
+
+		for _, testCase := range testCases {
+			t.Run(testCase.name, func(t *testing.T) {
+				// given
+				server := newDecisionServer(t, noneOption)
+				intercept := newInterceptorWithWindows(t, server, false, windows{simple: 100_000, standard: 200_000, complex: 1_000_000})
+				// when
+				result := intercept(testCase.history, testCase.message)
+				// then
+				assert.Equal(t, testCase.expected, result.Model)
+			})
+		}
+	})
+
 	t.Run("ignores a level that was left out", func(t *testing.T) {
 		// given
 		server := newDecisionServer(t, noneOption)
@@ -760,6 +785,9 @@ func TestSubagentInterceptor(t *testing.T) {
 	t.Run("uses an effort the chosen model accepts", func(t *testing.T) {
 		canReason := llm.Capabilities{Efforts: []llm.Effort{llm.EffortOff, llm.EffortLow, llm.EffortMedium, llm.EffortMax}}
 		mustReason := llm.Capabilities{Efforts: []llm.Effort{llm.EffortLow, llm.EffortMedium, llm.EffortMax}}
+		withoutMedium := llm.Capabilities{Efforts: []llm.Effort{llm.EffortOff, llm.EffortLow, llm.EffortMax}}
+		mustReasonWithoutMedium := llm.Capabilities{Efforts: []llm.Effort{llm.EffortLow, llm.EffortMax}}
+		onOrOff := llm.Capabilities{Efforts: []llm.Effort{llm.EffortOff, llm.EffortMax}}
 		testCases := []struct {
 			name         string
 			capabilities llm.Capabilities
@@ -769,6 +797,9 @@ func TestSubagentInterceptor(t *testing.T) {
 			{name: "off on a model that can reason", capabilities: canReason, picked: "off", expected: llm.EffortOff},
 			{name: "off on a model that must reason", capabilities: mustReason, picked: "off", expected: llm.EffortLow},
 			{name: "max on a model that must reason", capabilities: mustReason, picked: "max", expected: llm.EffortMax},
+			{name: "medium on a model without medium", capabilities: withoutMedium, picked: "medium", expected: llm.EffortMax},
+			{name: "medium on a model that must reason, without medium", capabilities: mustReasonWithoutMedium, picked: "medium", expected: llm.EffortMax},
+			{name: "low on a model that only turns reasoning on or off", capabilities: onOrOff, picked: "low", expected: llm.EffortMax},
 			{name: "max on a model that cannot reason", capabilities: llm.Capabilities{Efforts: []llm.Effort{llm.EffortOff}}, picked: "max", expected: llm.EffortOff},
 			{name: "no usable answer on a model that can reason", capabilities: canReason, picked: "extreme", expected: llm.EffortMedium},
 			{name: "no usable answer on a model that cannot reason", capabilities: llm.Capabilities{Efforts: []llm.Effort{llm.EffortOff}}, picked: "extreme", expected: llm.EffortOff},

@@ -18,6 +18,7 @@ var bareNamePattern = regexp.MustCompile(`^[a-zA-Z0-9_-]+$`)
 var (
 	providers           = sets.New(llm.ProviderOpenRouter, llm.ProviderOllama, llm.ProviderAnthropic, llm.ProviderLlamaCpp)
 	classifierProviders = sets.New(decision.ProviderOpenRouter, decision.ProviderOllama, decision.ProviderLlamaCpp)
+	keylessProviders    = sets.New(string(llm.ProviderOllama), string(llm.ProviderLlamaCpp))
 )
 
 func Providers() []llm.Provider {
@@ -26,6 +27,10 @@ func Providers() []llm.Provider {
 
 func ClassifierProviders() []decision.Provider {
 	return slices.Sorted(classifierProviders.Values())
+}
+
+func RequiresAPIKey[P ~string](provider P) bool {
+	return !keylessProviders.Contains(string(provider))
 }
 
 func isBareName(name string) bool {
@@ -70,15 +75,7 @@ func validateLLM(cfg LLM) []error {
 
 	problems = append(problems, validateModels(cfg.Models)...)
 
-	if cfg.Provider == llm.ProviderOllama {
-		return problems
-	}
-
-	if cfg.Provider == llm.ProviderLlamaCpp && cfg.APIKeyEnv == "" {
-		return problems
-	}
-
-	if apiKeyMissing(cfg.APIKeyEnv) {
+	if apiKeyMissing(cfg.Provider, cfg.APIKeyEnv) {
 		problems = append(problems, fmt.Errorf("%w: %s", ErrMissingAPIKey, cfg.APIKeyEnv))
 	}
 
@@ -117,21 +114,21 @@ func validateClassifier(cfg Classifier) []error {
 		problems = append(problems, fmt.Errorf("classifier: %w", ErrMissingModel))
 	}
 
-	if cfg.Provider == decision.ProviderOllama {
-		return problems
-	}
-
-	if cfg.Provider == decision.ProviderLlamaCpp && cfg.APIKeyEnv == "" {
-		return problems
-	}
-
-	if apiKeyMissing(cfg.APIKeyEnv) {
+	if apiKeyMissing(cfg.Provider, cfg.APIKeyEnv) {
 		problems = append(problems, fmt.Errorf("classifier: %w: %s", ErrMissingAPIKey, cfg.APIKeyEnv))
 	}
 
 	return problems
 }
 
-func apiKeyMissing(envName string) bool {
-	return envName == "" || os.Getenv(envName) == ""
+func apiKeyMissing[P ~string](provider P, envName string) bool {
+	if string(provider) == string(llm.ProviderOllama) {
+		return false
+	}
+
+	if envName == "" {
+		return RequiresAPIKey(provider)
+	}
+
+	return os.Getenv(envName) == ""
 }

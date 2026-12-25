@@ -56,7 +56,8 @@ func SubagentInterceptor(classifier Classifier, levels Levels) agent.Interceptor
 }
 
 func decide(ctx context.Context, classifier Classifier, levels []level, skillQuestion decision.Question, history []llm.Message, userInput string) (agent.Interception, map[string]decision.Answer) {
-	fitting := fittingLevels(levels, conversationTokens(history))
+	tokens := conversationTokens(history) + estimatedTokens(userInput)
+	fitting := fittingLevels(levels, tokens)
 
 	state, fits := buildState(history, userInput)
 	if !fits {

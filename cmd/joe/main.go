@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"log"
 	"os"
 	"os/signal"
@@ -14,20 +15,21 @@ import (
 )
 
 func main() {
+	dirs, err := config.ResolveDirs()
+	if err != nil {
+		log.Fatal(err)
+	}
+
 	args, err := cli.Parse(os.Args[1:])
 	if err != nil {
-		cli.Usage(os.Stdout)
+		_, _ = fmt.Fprintf(os.Stderr, "%v\n\n", err)
+		cli.Usage(os.Stderr, dirs.Debug)
 		os.Exit(1)
 	}
 
 	if args.Help {
-		cli.Usage(os.Stdout)
+		cli.Usage(os.Stdout, dirs.Debug)
 		os.Exit(0)
-	}
-
-	dirs, err := config.ResolveDirs()
-	if err != nil {
-		log.Fatal(err)
 	}
 
 	if err = setup.EnsureProfile(dirs, os.Stdin, os.Stdout); err != nil {

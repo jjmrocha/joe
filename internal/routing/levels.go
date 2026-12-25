@@ -38,6 +38,8 @@ message. Judge how hard the thinking is, not how much text or code it produces.
 ` + continuedWork
 )
 
+var effortOrder = []llm.Effort{llm.EffortOff, llm.EffortLow, llm.EffortMedium, llm.EffortMax}
+
 var effortDescriptions = map[string]string{
 	string(llm.EffortOff):    "Nothing to work out — the message already states the exact action",
 	string(llm.EffortLow):    "One or two things to check — a direct question, a small edit",
@@ -124,9 +126,12 @@ func effortOf(selected string, chosen level) llm.Effort {
 }
 
 func acceptedEffort(wanted llm.Effort, efforts []llm.Effort) llm.Effort {
-	if slices.Contains(efforts, wanted) {
-		return wanted
+	wantedAt := slices.Index(effortOrder, wanted)
+	for _, effort := range effortOrder[wantedAt:] {
+		if slices.Contains(efforts, effort) {
+			return effort
+		}
 	}
 
-	return efforts[0]
+	return efforts[len(efforts)-1]
 }

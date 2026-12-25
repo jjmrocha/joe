@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/jjmrocha/joe/internal/config"
@@ -71,9 +72,9 @@ func updateSkills(ctx context.Context, target string, out io.Writer) error {
 }
 
 func onPinnedVersion(ctx context.Context, target string) bool {
-	tag, err := exec.CommandContext(ctx, "git", "-C", target, "describe", "--tags", "--exact-match", "HEAD").Output() //nolint:gosec // fixed git subcommand; the target is joe's own skills folder
+	tags, err := exec.CommandContext(ctx, "git", "-C", target, "tag", "--points-at", "HEAD").Output() //nolint:gosec // fixed git subcommand; the target is joe's own skills folder
 
-	return err == nil && strings.TrimSpace(string(tag)) == skillsVersion
+	return err == nil && slices.Contains(strings.Fields(string(tags)), skillsVersion)
 }
 
 func git(ctx context.Context, out io.Writer, args ...string) error {

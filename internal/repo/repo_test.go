@@ -137,6 +137,25 @@ func TestPath(t *testing.T) {
 		assert.Equal(t, expected, resolve(t, result))
 	})
 
+	t.Run("falls back to the working directory when git speaks another language", func(t *testing.T) {
+		// given
+		dir := t.TempDir()
+		t.Chdir(dir)
+		t.Setenv("LC_ALL", "de_DE.UTF-8")
+		fakeGit(t, "if [ \"$LC_ALL\" = C ]; then\n"+
+			"echo 'fatal: not a git repository (or any of the parent directories): .git' >&2\n"+
+			"else\n"+
+			"echo 'Schwerwiegend: Kein Git-Repository (oder irgendeines der Elternverzeichnisse): .git' >&2\n"+
+			"fi\nexit 128\n")
+
+		expected := resolve(t, dir)
+		// when
+		result, err := Path(t.Context())
+		// then
+		require.NoError(t, err)
+		assert.Equal(t, expected, resolve(t, result))
+	})
+
 	t.Run("honors a cancelled context", func(t *testing.T) {
 		// given
 		t.Chdir(gitRepo(t))

@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 
 	"github.com/jjmrocha/ai-toolkit/decision"
@@ -64,6 +65,15 @@ func fakeLookPath(t *testing.T, installed ...string) {
 
 		return "", exec.ErrNotFound
 	}
+}
+
+func limitFileSize(t *testing.T, bytes uint64) {
+	t.Helper()
+
+	var previous syscall.Rlimit
+	require.NoError(t, syscall.Getrlimit(syscall.RLIMIT_FSIZE, &previous))
+	require.NoError(t, syscall.Setrlimit(syscall.RLIMIT_FSIZE, &syscall.Rlimit{Cur: bytes, Max: previous.Max}))
+	t.Cleanup(func() { require.NoError(t, syscall.Setrlimit(syscall.RLIMIT_FSIZE, &previous)) })
 }
 
 func TestEnsureProfile(t *testing.T) {
@@ -329,6 +339,17 @@ func TestEnsureProfile(t *testing.T) {
 				assert.NoFileExists(t, filepath.Join(dir, "AGENTS.md"))
 			})
 		}
+	})
+
+	t.Run("leaves no profile behind when it cannot write all of it", func(t *testing.T) {
+		// given
+		dir := configDir(t)
+		limitFileSize(t, 100)
+		// when
+		err := EnsureProfile(config.DirsAt(dir), strings.NewReader(ollamaAnswers), io.Discard)
+		// then
+		require.ErrorIs(t, err, syscall.EFBIG)
+		assert.NoFileExists(t, filepath.Join(dir, "default.json"))
 	})
 
 	t.Run("leaves an existing profile alone", func(t *testing.T) {

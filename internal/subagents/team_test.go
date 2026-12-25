@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -23,6 +24,7 @@ import (
 	"github.com/jjmrocha/joe/internal/agents/reviewer"
 	"github.com/jjmrocha/joe/internal/config"
 	"github.com/jjmrocha/joe/internal/instructions"
+	"github.com/jjmrocha/joe/internal/skillset"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -67,9 +69,35 @@ func newModel(t *testing.T, onChat func()) *llm.LLM {
 }
 
 type openings struct {
+	mu       sync.Mutex
+	failures map[string]error
+	onOpen   func()
 	envs     []agents.Env
 	specs    []agents.Spec
 	toolkits []*agents.Toolkit
+}
+
+func (o *openings) open(ctx context.Context, classifier *decision.Decision, env agents.Env, spec agents.Spec) (*agents.Toolkit, error) {
+	o.onOpen()
+
+	o.mu.Lock()
+	defer o.mu.Unlock()
+
+	o.envs = append(o.envs, env)
+	o.specs = append(o.specs, spec)
+
+	if err := o.failures[ownerOf(spec)]; err != nil {
+		return nil, err
+	}
+
+	toolkit, err := agents.OpenToolkit(ctx, agents.Env{Classifier: classifier}, agents.Spec{Tools: []agents.ToolSet{agents.Date}})
+	if err != nil {
+		return nil, err
+	}
+
+	o.toolkits = append(o.toolkits, toolkit)
+
+	return toolkit, nil
 }
 
 func (o *openings) closed() []bool {
@@ -79,31 +107,28 @@ func (o *openings) closed() []bool {
 	})
 }
 
-func fakeOpenToolkit(t *testing.T, failures ...error) *openings {
+func ownerOf(spec agents.Spec) string {
+	switch {
+	case slices.Contains(spec.Tools, agents.Web):
+		return researcherName
+	case slices.Contains(spec.Skills, skillset.AnalyzeCode):
+		return reviewerName
+	default:
+		return explorerName
+	}
+}
+
+func fakeOpenToolkit(t *testing.T) *openings {
 	t.Helper()
 
-	recorded := &openings{}
+	recorded := &openings{onOpen: func() {}}
+	classifier := newClassifier(t)
 
 	previous := openToolkit
 	t.Cleanup(func() { openToolkit = previous })
 
-	openToolkit = func(_ context.Context, env agents.Env, spec agents.Spec) (*agents.Toolkit, error) {
-		index := len(recorded.specs)
-		recorded.envs = append(recorded.envs, env)
-		recorded.specs = append(recorded.specs, spec)
-
-		if index < len(failures) && failures[index] != nil {
-			return nil, failures[index]
-		}
-
-		fakeEnv := agents.Env{Classifier: newClassifier(t)}
-
-		toolkit, err := agents.OpenToolkit(t.Context(), fakeEnv, agents.Spec{Tools: []agents.ToolSet{agents.Date}})
-		require.NoError(t, err)
-
-		recorded.toolkits = append(recorded.toolkits, toolkit)
-
-		return toolkit, nil
+	openToolkit = func(ctx context.Context, env agents.Env, spec agents.Spec) (*agents.Toolkit, error) {
+		return recorded.open(ctx, classifier, env, spec)
 	}
 
 	return recorded
@@ -226,7 +251,7 @@ func TestStart(t *testing.T) {
 		// then
 		require.NoError(t, err)
 		t.Cleanup(team.Close)
-		assert.Equal(t, expectedSpecs, recorded.specs)
+		assert.ElementsMatch(t, expectedSpecs, recorded.specs)
 
 		expectedEnv := cfg.Env
 		expectedEnv.Agent.Interceptor = nil
@@ -279,29 +304,37 @@ func TestStart(t *testing.T) {
 		}
 	})
 
-	t.Run("names the subagent that cannot be built and closes the ones built before it", func(t *testing.T) {
+	t.Run("names each subagent that cannot be built and closes the others", func(t *testing.T) {
 		failure := errors.New("no uvx")
 
 		testCases := []struct {
 			name           string
-			failures       []error
+			failing        []string
 			expectedClosed []bool
 		}{
-			{name: explorerName, failures: []error{failure}, expectedClosed: []bool{}},
-			{name: reviewerName, failures: []error{nil, failure}, expectedClosed: []bool{true}},
-			{name: researcherName, failures: []error{nil, nil, failure}, expectedClosed: []bool{true, true}},
+			{name: "explorer", failing: []string{explorerName}, expectedClosed: []bool{true, true}},
+			{name: "reviewer", failing: []string{reviewerName}, expectedClosed: []bool{true, true}},
+			{name: "researcher", failing: []string{researcherName}, expectedClosed: []bool{true, true}},
+			{name: "explorer and researcher", failing: []string{explorerName, researcherName}, expectedClosed: []bool{true}},
 		}
 
 		for _, testCase := range testCases {
 			t.Run(testCase.name, func(t *testing.T) {
 				// given
-				recorded := fakeOpenToolkit(t, testCase.failures...)
+				recorded := fakeOpenToolkit(t)
+				recorded.failures = map[string]error{}
+				for _, name := range testCase.failing {
+					recorded.failures[name] = failure
+				}
+
 				toolBox := tools.NewToolBox()
 				// when
 				_, err := Start(t.Context(), toolBox, newConfig(true, true, true))
 				// then
 				require.ErrorIs(t, err, failure)
-				assert.Contains(t, err.Error(), testCase.name+": ")
+				for _, name := range testCase.failing {
+					assert.Contains(t, err.Error(), name+": no uvx")
+				}
 
 				assert.Equal(t, testCase.expectedClosed, recorded.closed())
 
@@ -311,17 +344,41 @@ func TestStart(t *testing.T) {
 		}
 	})
 
-	t.Run("shows each subagent as it starts", func(t *testing.T) {
+	t.Run("opens the subagents' tools at the same time", func(t *testing.T) {
+		// given
+		recorded := fakeOpenToolkit(t)
+
+		var (
+			opening atomic.Int32
+			overlap = make(chan struct{})
+		)
+
+		recorded.onOpen = func() {
+			if opening.Add(1) == 3 {
+				close(overlap)
+			}
+
+			select {
+			case <-overlap:
+			case <-time.After(overlapTimeout):
+				t.Error("the other subagents did not start")
+			}
+		}
+		// when
+		team, err := Start(t.Context(), tools.NewToolBox(), newConfig(true, true, true))
+		// then
+		require.NoError(t, err)
+		t.Cleanup(team.Close)
+		assert.Len(t, recorded.toolkits, 3)
+	})
+
+	t.Run("shows that the subagents start", func(t *testing.T) {
 		// given
 		fakeOpenToolkit(t)
 		line := &fakeProgress{}
 		cfg := newConfig(true, true, true)
 		cfg.Progress = line
-		expected := []string{
-			"Starting subagent explorer…",
-			"Starting subagent reviewer…",
-			"Starting subagent researcher…",
-		}
+		expected := []string{"Starting the subagents…"}
 		// when
 		team, err := Start(t.Context(), tools.NewToolBox(), cfg)
 		// then

@@ -178,6 +178,22 @@ func TestSyncSkills(t *testing.T) {
 		assert.NotContains(t, out.String(), "Updating skills")
 	})
 
+	t.Run("leaves a clone alone when its commit has a second tag", func(t *testing.T) {
+		// given
+		dir := existingConfigDir(t)
+		repo := skillsFixture(t)
+		runGit(t, repo, "-c", "user.name=joe", "-c", "user.email=joe@test", "-c", "tag.gpgsign=false", "tag", "--annotate", "--message", "second tag", "v99.0.0")
+		cloneAt(t, dir, repo, skillsVersion)
+		require.NoError(t, os.RemoveAll(repo))
+
+		var out bytes.Buffer
+		// when
+		err := SyncSkills(t.Context(), config.DirsAt(dir), &out)
+		// then
+		require.NoError(t, err)
+		assert.NotContains(t, out.String(), "Updating skills")
+	})
+
 	t.Run("moves a clone on an older version to the pinned version", func(t *testing.T) {
 		// given
 		dir := existingConfigDir(t)

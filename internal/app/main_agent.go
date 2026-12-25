@@ -77,6 +77,7 @@ func promptConfig(cfg Config, ws *workspace) coding.Config {
 		UserInstructions: ws.userInstructions,
 		RepoPath:         ws.repoPath,
 		KBPath:           profile.KBPath,
+		ProfilePath:      cfg.Dirs.Profile(cfg.ProfileName),
 		WithExplorer:     profile.Subagents.Explorer.Enabled,
 		WithReviewer:     profile.Subagents.Reviewer.Enabled,
 		WithResearcher:   profile.Subagents.Researcher.Enabled,

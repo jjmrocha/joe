@@ -44,6 +44,8 @@ func TestLevels_Default(t *testing.T) {
 	}{
 		{name: "medium for a model that can reason", capabilities: llm.Capabilities{Efforts: []llm.Effort{llm.EffortOff, llm.EffortLow, llm.EffortMedium, llm.EffortMax}}, expectedEffort: llm.EffortMedium},
 		{name: "medium for a model that must reason", capabilities: llm.Capabilities{Efforts: []llm.Effort{llm.EffortLow, llm.EffortMedium, llm.EffortMax}}, expectedEffort: llm.EffortMedium},
+		{name: "max for a model with low and max only", capabilities: llm.Capabilities{Efforts: []llm.Effort{llm.EffortOff, llm.EffortLow, llm.EffortMax}}, expectedEffort: llm.EffortMax},
+		{name: "max for a model that only turns reasoning on or off", capabilities: llm.Capabilities{Efforts: []llm.Effort{llm.EffortOff, llm.EffortMax}}, expectedEffort: llm.EffortMax},
 		{name: "off for a model that cannot reason", capabilities: llm.Capabilities{Efforts: []llm.Effort{llm.EffortOff}}, expectedEffort: llm.EffortOff},
 	}
 

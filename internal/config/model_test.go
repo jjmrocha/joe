@@ -56,7 +56,7 @@ func mustLoad(t *testing.T, content string) *Config {
 	return config
 }
 
-func TestLLMConfig(t *testing.T) {
+func TestConfig_LLMConfig(t *testing.T) {
 	t.Run("carries the provider settings and no model", func(t *testing.T) {
 		// given
 		t.Setenv(testKeyEnv, "sk-test")
@@ -74,7 +74,7 @@ func TestLLMConfig(t *testing.T) {
 	})
 }
 
-func TestClassifierConfig(t *testing.T) {
+func TestConfig_ClassifierConfig(t *testing.T) {
 	t.Run("carries every value the classifier needs", func(t *testing.T) {
 		// given
 		config := mustLoad(t, profileWith(`"classifier": {"provider": "openrouter", "base-url": "http://localhost:8080", "api-key-env": "`+testKeyEnv+`", "model": "`+testClassifierModel+`"}`))
@@ -92,7 +92,7 @@ func TestClassifierConfig(t *testing.T) {
 
 }
 
-func TestMCPClients(t *testing.T) {
+func TestConfig_MCPClients(t *testing.T) {
 	t.Run("converts every entry into a client config", func(t *testing.T) {
 		// given
 		content := profileWith(`"mcps": {"github": {"command": "github-mcp-server", "args": ["stdio"], "env": ["GITHUB_TOKEN"], "timeout": 90}}`)

@@ -54,7 +54,7 @@ func openToolSet(ctx context.Context, toolBox *tools.ToolBox, env Env, set ToolS
 		pack, err := packs.DateTools(toolBox)
 		return wrapOpenError("date tools", pack, err)
 	case Shell:
-		pack, err := packs.ShellTools(toolBox)
+		pack, err := packs.ShellTools(toolBox, packs.ShellConfig{Dir: env.RepoPath})
 		return wrapOpenError("shell tools", pack, err)
 	case KnowledgeBase, KnowledgeBaseReadOnly:
 		pack, err := packs.FileTools(toolBox, packs.FileConfig{Path: env.KBPath, ReadOnly: set == KnowledgeBaseReadOnly, ToolPrefix: kbToolPrefix})

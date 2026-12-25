@@ -25,7 +25,7 @@ func buildSystemInstructions(cfg Config, toolInstructions []mcp.Instruction) str
 	builder.WriteString(buildUntrusted())
 	builder.WriteString(toolblock.Render(toolInstructions))
 	builder.WriteString(buildSkills())
-	builder.WriteString(buildKnowledgeBase(cfg.KBPath))
+	builder.WriteString(buildKnowledgeBase(cfg.KBPath, cfg.ProfilePath))
 	builder.WriteString(buildSubagents(cfg))
 	builder.WriteString(buildOtherRepositories())
 	builder.WriteString(buildContradictions())
