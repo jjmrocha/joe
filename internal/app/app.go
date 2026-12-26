@@ -20,7 +20,7 @@ type Config struct {
 }
 
 func Run(ctx context.Context, cfg Config) error {
-	// Initialize models
+	// Open the models
 	m, err := openModels(ctx, cfg.Profile)
 	if err != nil {
 		return err
@@ -41,7 +41,7 @@ func Run(ctx context.Context, cfg Config) error {
 
 	defer main.close()
 
-	// Start subagents
+	// Start the subagents
 	team, err := startTeam(ctx, cfg, ws, m, main.runtime.ToolBox, waiting)
 	if err != nil {
 		return err
@@ -55,7 +55,7 @@ func Run(ctx context.Context, cfg Config) error {
 		}
 	}
 
-	// Initialize the chat
+	// Build the chat
 	chatAgent := newChat(cfg, ws, main, team, m)
 
 	main.startSession(ws, cfg.SessionID)

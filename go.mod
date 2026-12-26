@@ -3,8 +3,8 @@ module github.com/jjmrocha/joe
 go 1.27.5
 
 require (
-	github.com/jjmrocha/ai-chat v0.8.1
-	github.com/jjmrocha/ai-toolkit v0.10.1
+	github.com/jjmrocha/ai-chat v0.9.0
+	github.com/jjmrocha/ai-toolkit v0.11.0
 	github.com/jjmrocha/go-algo v0.2.0
 	github.com/stretchr/testify v1.12.1
 )
@@ -53,5 +53,4 @@ require (
 	golang.org/x/sys v0.51.0 // indirect
 	golang.org/x/text v0.45.0 // indirect
 	golang.org/x/time v0.16.0 // indirect
-	gopkg.in/yaml.v3 v3.0.1 // indirect
 )

@@ -19,23 +19,25 @@ This manual is for engineers who already use coding agents. The [README](../READ
 
 ### Prerequisites
 
-| What | Why |
+| You need | Because |
 |---|---|
-| `git` | joe uses `git` to find the repository root. On the first run, setup uses it to clone the skills |
-| `uvx` on `PATH` ([uv](https://github.com/astral-sh/uv)) | `uvx` starts Serena, which supplies the coding tools. joe does not start without `uvx` |
-| An API key | You need a key from [OpenRouter](https://openrouter.ai) or [Anthropic](https://console.anthropic.com). A local Ollama or llama.cpp server needs no key |
-| A running [llama.cpp](https://github.com/ggml-org/llama.cpp) server | You need it only for a profile that names `llamacpp`. You must start the server yourself. joe uses `http://localhost:9931` unless `base-url` gives a different address |
+| macOS or Linux | joe has no release for other systems |
+| `git` | joe uses `git` to get the skills and to find the root of your repository |
+| `uvx` on `PATH` ([uv](https://github.com/astral-sh/uv)) | `uvx` starts Serena, which supplies the coding tools. joe does not start without Serena |
+| An API key from [OpenRouter](https://openrouter.ai) or [Anthropic](https://console.anthropic.com) | These providers refuse requests without a key. A local Ollama or llama.cpp server does not need a key |
+| A [llama.cpp](https://github.com/ggml-org/llama.cpp) server, only if your profile uses `llamacpp` | joe does not start this server. joe connects to `http://localhost:9931`, unless you set `base-url` |
 
 ### Install
 
-Download the archive for your system from [Releases](https://github.com/jjmrocha/joe/releases).
-Put `joe` on your `PATH`.
+1. Download the archive for your system from [Releases](https://github.com/jjmrocha/joe/releases).
+2. Unpack the archive.
+3. Move the `joe` file to a folder on your `PATH`.
 
-To build from source, you need Go 1.27 or later. In a clone of the repository, run `make build`. The command writes the binary to `./bin/joe`.
+To build joe from source, you need Go 1.27.5 or later. Clone the repository and run `make build`. This command writes the program to `./bin/joe`.
 
 ### Setup questions
 
-If `default.json` does not exist, the first run asks these questions:
+If `default.json` does not exist, joe asks these questions when it starts:
 
 ```
 Provider [anthropic, llamacpp, ollama, openrouter]: openrouter
@@ -53,305 +55,382 @@ Classifier model name: typesafe/jev-1.13
 Name of the classifier API key variable: OPEN_ROUTER_KEY
 ```
 
-| Question | Decides |
+| Question | Your answer |
 |---|---|
-| Provider, Simple, Standard and Complex model, API key variable | The three models that joe uses, from the least expensive to the most capable. Two of them can be the same model. On Ollama and llama.cpp, setup does not ask for the key |
-| Instructions | The instruction files that joe reads (see [Your own instructions](#your-own-instructions)). If you keep a `~/.claude/CLAUDE.md`, select `claude` |
-| Knowledge base | Whether joe gets the `kbase_*` tools. Setup asks for the folder only after `yes`. The folder must exist, and setup asks again until it does. Setup expands `~` and stores the full path |
-| Classifier provider, model name, API key variable | The model that runs the guard and selects the skill, model and effort for each message. It is required. It runs on OpenRouter (Jev or an equivalent model), on a local Ollama server or on a llama.cpp server. On Ollama and llama.cpp, setup does not ask for the key |
+| Provider | The service that runs the models |
+| Simple, Standard and Complex model | Three models, from the least expensive to the most capable. You can give the same model for more than one question |
+| Name of the API key variable | The name of the environment variable that contains the key. For Ollama and llama.cpp, setup does not ask this question |
+| Instructions | The type of instruction files that joe reads (see [Your own instructions](#your-own-instructions)). If you have a `~/.claude/CLAUDE.md` file, select `claude` |
+| Knowledge base | `yes` if you want a [knowledge base](#knowledge-base). Setup then asks for the folder, which must exist. You can start the path with `~` |
+| Classifier provider, model name and API key variable | The model that makes the routine decisions (see [Classifier and guard](#classifier-and-guard)). joe cannot operate without it |
 
-After the questions, setup does these steps:
+After the last question, joe writes your profile, gets the skills and opens the chat. The new profile has these settings:
 
-- It enables the explorer and reviewer subagents. It enables the researcher only if `donsetch` and `npx` are on `PATH`.
-- It writes an empty `mcps` object, so the profile has no MCP servers.
-- It clones the skills.
+- The explorer and reviewer subagents are on.
+- The researcher subagent is on only if `donsetch` and `npx` are on your `PATH`.
+- There are no MCP servers.
+
+Setup makes these files:
 
 ```
 ~/.config/joe/
 ├── default.json    your profile
 ├── AGENTS.md       empty, for instructions: agents
-├── coding-skills/  git clone of coding-skills at the version joe pins (v0.6.0)
+├── coding-skills/  git clone of coding-skills at the version joe pins (v0.6.2)
 └── skills/         empty, for your own skills
 ```
 
-If `XDG_CONFIG_HOME` is set, joe uses `$XDG_CONFIG_HOME/joe/` instead of `~/.config/joe/`.
+If you set `XDG_CONFIG_HOME`, joe uses `$XDG_CONFIG_HOME/joe/` as its folder. This manual always shows the default folder, `~/.config/joe/`.
 
-If the clone fails, joe stops with `clone skills: …` and keeps your answers. The next run tries the clone again and does not ask the questions again. Setup does not overwrite a file that is already in the folder.
+If joe cannot get the skills, it stops with the message `clone skills: …`. Your answers are safe in the profile. To try again, start joe.
 
 ### Web research tools
 
-The researcher subagent starts two servers itself, and the main agent gets neither of them. Setup enables the researcher only when both are installed.
+Only the researcher subagent has web tools. They come from two servers:
 
-| Server | Provides | Needs |
-|---|---|---|
-| [donsetch](https://github.com/dondai44423/donsetch) | Web search, page fetch and crawl | `npm install -g donsetch` or `brew tap dondai44423/donsetch && brew install donsetch` |
-| [context7](https://github.com/upstash/context7) | Current documentation for libraries and frameworks | [Node.js](https://nodejs.org), because joe starts context7 with `npx`. `CONTEXT7_API_KEY` is optional |
+| Server | Supplies |
+|---|---|
+| [donsetch](https://github.com/dondai44423/donsetch) | Web search, page fetch and crawl |
+| [context7](https://github.com/upstash/context7) | Current documentation for libraries and frameworks. You can set `CONTEXT7_API_KEY`, but it is optional |
 
-If the researcher is enabled and one of the two is missing, joe stops at launch. The message is `subagents: researcher: web tools: …` or `library tools: …`. Install the missing tool, or set `subagents.researcher.enabled` to `false`. Without the researcher, joe has no web tools.
+joe starts the two servers with `npx`, and `npx` downloads them on the first use. To use the researcher:
 
-Older profiles list both servers under `mcps`. If your profile does this, remove the two servers from `mcps`. If you keep them there, the main agent keeps its own web tools.
+1. Install [Node.js](https://nodejs.org) 20.18.1 or later.
+2. In your profile, set `subagents.researcher.enabled` to `true`.
+
+You do not have to install `donsetch`. Setup looks for a `donsetch` command only to select the first value of `subagents.researcher.enabled`.
+
+If one of the servers does not start, joe stops. The message contains `researcher: web tools: …` or `researcher: library tools: …`. Make sure that `npx` operates correctly. If you do not need the researcher, set `subagents.researcher.enabled` to `false`.
+
+Old profiles can contain the two servers in `mcps`. The main agent then has web tools too. If you do not want this, remove the servers from `mcps`.
 
 ---
 
 ## Everyday use
 
-Run joe from the repository that you want it to work on. joe works at the git root, and Serena's project is already active. Outside a repository, or without `git`, joe uses the current directory.
-
-The status line below the input shows the profile in use, the name of the folder joe works in, and its git branch. A `*` after the branch means that the folder has changes that are not committed, new files included. It also shows how much of the context window of the largest model the conversation uses. For example: `profile: default · joe (main*) · ctx: 12% · sub-agents: 0`. joe reads the branch and the changes again every 3 seconds. Outside a git repository, the status line shows no branch. The line ends with the number of subagents that are running. While they run, it also shows the tokens that they use, for example `sub-agents: 2 (90.12K tokens)`. If the profile enables no subagent, the line leaves this part out. If the classifier fails, the line ends with the number of failed requests, for example `classifier failures: 3` (see [Guard](#guard)).
-
-The line below each reply starts with the model and the effort that joe used for that reply. For example: `z-ai/glm-5.3-flash · medium · 2 tool calls · 1s llm · ↑1.20K ↓412 tokens`.
+Go to the repository that you want to change, and run joe. joe works from the root of the git repository. If you are not in a repository, joe works in the current folder.
 
 ```
 Usage: joe [profile] [-resume <id>] [-debug]
 ```
 
-| Command | Does |
+### Status line
+
+The status line is below the input. This is an example: `profile: default · joe (main*) · ctx: 12% · sub-agents: 2 (90.12K tokens)`.
+
+| Part | Meaning |
+|---|---|
+| `profile: default` | The profile that you started |
+| `joe (main*)` | The folder and its git branch. The `*` shows that the folder has uncommitted changes or new files. joe updates this part every 3 seconds. If the folder is not in a repository, there is no branch |
+| `ctx: 12%` | The part of the context window that the conversation fills. joe uses the largest window of your three models for this calculation |
+| `sub-agents: 2 (90.12K tokens)` | The number of subagents that run now, and their tokens. If your profile has no subagents, joe does not show this part |
+| `classifier failures: 3` | The number of requests to the classifier that failed (see [Guard](#guard)). If there are no failures, joe does not show this part |
+
+A second line, below each reply, starts with the model and the effort that joe used. This is an example: `z-ai/glm-5.3-flash · medium · 2 tool calls · 1s llm · ↑1.20K ↓412 tokens`.
+
+### Commands
+
+| Command | Function |
 |---|---|
 | `/help` | Shows the commands |
-| `/clear` | Clears the conversation and starts a new session |
-| `/compact` | Compacts the context immediately |
-| `/export` | Saves the session to `~/.config/joe/sessions/<id>.json`. A second export updates the same file |
-| `/mcp [on\|off] [name]` | Shows the MCP servers, or starts or stops one server |
-| `/skills` | Shows the loaded skills |
-| `/<skill> [request]` | Sends the request through that skill (see below) |
+| `/clear` | Starts a new session with an empty conversation |
+| `/compact` | Replaces the older messages with a summary, to make space in the context window |
+| `/export` | Saves the session to `~/.config/joe/sessions/<id>.json`. If you use the command again, joe updates the same file |
+| `/mcp` | Shows the MCP servers |
+| `/mcp on <name>`, `/mcp off <name>` | Starts or stops one MCP server |
+| `/skills` | Shows the skills that you can use |
+| `/<skill> [request]` | Uses the skill for the request (see [Skill commands](#skill-commands)) |
 | `/exit` | Stops joe |
 
 ### Skill commands
 
-If you already know the procedure, type its name before the request. For example: `/brainstorm add a --verbose flag` or `/research how does Load resolve the profile?`.
+joe selects a skill for each message. To select the skill yourself, type its name before the request. These are two examples:
 
-| Command | Use it to |
+- `/brainstorm add a --verbose flag`
+- `/research how does Load resolve the profile?`
+
+| Command | Function |
 |---|---|
-| `/research` | Answer a question about the code base, with sources |
-| `/brainstorm` | Turn an idea into an approved design |
-| `/using-software-specialists` | Plan and implement a code change |
-| `/analyze-code` | Review code for bugs, security and tech debt |
-| `/addressing-findings` | Work through review findings one at a time |
-| `/guiding-manual-testing` | Guide manual testing of a change |
-| `/writing-unit-tests` | Add unit tests to existing code |
-| `/knowledge-base` | Query or update the knowledge base. This command is available only when `kb-path` is set |
+| `/research` | Answers a question about the code and shows the sources |
+| `/brainstorm` | Changes an idea into an approved design |
+| `/using-software-specialists` | Plans and writes a code change |
+| `/analyze-code` | Examines code for bugs, security problems and technical debt |
+| `/addressing-findings` | Goes through review findings one at a time |
+| `/guiding-manual-testing` | Helps you test a change by hand |
+| `/writing-unit-tests` | Adds unit tests to code that exists |
+| `/knowledge-base` | Reads or updates the knowledge base. joe has this command only if you set `kb-path` |
 
-Your own skills have no command. You can still type `/<name>` for them, and joe also selects them by their description.
+You can also type `/<name>` for one of [your own skills](#your-own-skills), but `/help` does not show it.
 
 ### Resume a session
+
+First, save the session with `/export`. Then, in the same repository, start joe with the session id:
 
 ```bash
 joe -resume <id>          # same as: joe default -resume <id>
 joe work -resume <id>
 ```
 
-The model gets the full conversation back, but the screen starts empty. `/export` continues to write to the same file. joe resumes a session only in the repository that you exported it from. The profile that you start decides the models, and the session file does not change them.
+The model gets the full conversation, but the screen starts empty. If you use `/export` again, joe updates the same file. joe uses the models of the profile that you start, and ignores the model in the session file.
 
 ### Debug subagents
+
+To save each run of a subagent, start joe with `-debug`:
 
 ```bash
 joe -debug
 joe work -resume <id> -debug
 ```
 
-With `-debug`, joe saves each subagent run to `~/.config/joe/debug/<session id>-<number>-<agent>.json`. It saves the failed runs too. An example file name is `k3x9q2-003-explorer.json`.
+joe writes one file for each run, also when the run fails. The file name is `~/.config/joe/debug/<session id>-<number>-<agent>.json`. For example, the third run in a session can end with `-003-explorer.json`.
 
-The session id is the id of the main session, which is also the id that `/export` uses. `/clear` starts a new id. The number counts the runs of the session in the order that they finished. Thus, when you sort the files by name, they are in run order. `-resume` continues the count.
+- The session id is the id of the main session. `/export` uses the same id, and `/clear` starts a new one.
+- The number shows the sequence in which the runs ended. If you resume the session, the sequence continues.
 
-Each file contains the fields `session`, `sequence`, `agent`, `finished` (UTC), `repo`, `error` and `messages`. The `error` field is present only when the run failed. The `messages` field holds the full conversation of the subagent. This includes the system prompt, the task, each tool call with its arguments and result, and the answer. It has the same shape as an `/export` file. Only you can read the files, and joe never deletes them.
+| Field | Contents |
+|---|---|
+| `session`, `sequence`, `agent` | The three parts of the file name |
+| `finished` | The time when the run ended, in UTC |
+| `repo` | The folder that joe worked in |
+| `error` | The error, only if the run failed |
+| `messages` | The full conversation: the system prompt, the task, each tool call with its result, and the answer. An `/export` file has the same format |
+
+Only your user account can read these files. joe does not delete them.
 
 ---
 
 ## The workflow
 
+Before joe sends your message to a model, it asks the [classifier](#classifier-and-guard) which skill applies. It also asks which model the work needs, and how much that model must reason.
+
+The README has a [diagram of the workflow](../README.md#why-joe-the-workflow), which shows how one skill gives its result to the next.
+
 ### Model and effort
 
-In the same request that selects the skill, joe asks the decision model how difficult the work is. The answer sets two things for the message:
+The classifier selects these two values for each message:
 
-- The model: `simple`, `standard` or `complex`, from `llm.models` in the profile.
-- The effort: `off`, `low`, `medium` or `max`. joe uses only an effort that the model accepts. If the model does not accept the selected effort, joe uses the next higher effort that it accepts. If the model cannot stop reasoning, joe uses `low` instead of `off`. If the model cannot reason, joe always uses `off`.
+- The model is `simple`, `standard` or `complex`, from `llm.models` in your profile.
+- The effort is `off`, `low`, `medium` or `max`. It sets how much the model reasons before it answers.
 
-The selection applies only to that message. If the decision model fails or takes more than five seconds, joe uses `standard` with `medium` effort. If `standard` cannot reason, the effort is `off`.
+If the model does not accept the selected effort, joe uses the next higher effort that the model accepts. If there is no higher effort, joe uses the highest effort that the model accepts. For a model that cannot reason, the effort is always `off`.
 
-joe does not offer a model when the conversation and your new message fill more than 60% of the context window of that model. joe estimates the size of the new message. joe always offers the model with the largest window.
+joe uses the `standard` model with `medium` effort in these two conditions:
 
-On Ollama, set `num_ctx` on each model. Without it, joe cannot see the window size that Ollama really uses. Ollama then drops the oldest messages of a long conversation and gives no warning.
+- The classifier fails (see [Guard](#guard)).
+- Your message is larger than 64,000 bytes. joe does not send such a message to the classifier.
 
-On llama.cpp, joe sees the window size that the server uses, so you do not need a setting. At launch, joe makes the llama.cpp server load each model, so the first start can be slow.
+joe selects a model and an effort in the same way for each task that the main agent gives to a subagent. There is no command to set them.
 
-If only one model remains, joe uses it. If joe does not offer `standard` and the decision model fails, joe uses the model with the largest window.
+When the model changes, that message costs more. The provider has the conversation in its cache for the previous model only.
 
-For each task that the main agent gives to a subagent, joe makes the same selection from the text of that task.
+The classifier reads the descriptions in [`internal/routing/levels.go`](../internal/routing/levels.go).
 
-You cannot set the model or the effort with a command. The line below each reply shows what joe used.
+#### Context window
 
-A change of model makes that message more expensive, because the provider cached the conversation for the previous model.
+joe does not select a model if the conversation and your new message fill more than 60% of its context window. This limit does not apply to the model with the largest window. If the classifier fails and the `standard` model is too small, joe uses the model with the largest window.
 
-The texts that the decision model reads are in [`internal/routing/levels.go`](../internal/routing/levels.go).
+- For Ollama, set `num_ctx` for each model. If you do not set it, joe cannot find the window size that Ollama uses. In a long conversation, Ollama then removes the oldest messages and does not tell you.
+- For llama.cpp, you do not have to set a value. joe reads the window size from the server. At startup, the server must load each model, so the first start can be slow.
 
 ### Routing
 
-Before each message goes to the model, joe asks the decision model (the `classifier` in the profile) which entry skill fits the message. joe then puts `/<skill>` before the message. The model loads that skill, announces it (`Loading <skill>`) and follows it.
+The classifier reads your new message and the last reply of the model. If a skill applies, joe adds `/<skill>` before your message. The model shows `Loading <skill>`, loads the skill and obeys it.
 
-The decision model sees only the last reply of the model and your new message. It selects no skill for these messages:
-
-- a follow-up that continues the work of the last reply
-- a request to explain a concept
-- a rename, a typo fix or a change to comments only
-
-A precise request also goes through `brainstorm`, and the brainstorm is then shorter.
-
-If you start a message with `/<skill>`, joe sends it as you typed it, because you already selected the skill. If the decision model fails or takes more than five seconds, the message goes without a prefix. The model then continues with the skill that is already in use. The screen always shows your message as you typed it. The prefix is in the conversation that `/export` writes.
-
-| You want | Entry skill |
+| You want | Skill |
 |---|---|
 | An answer about your code | `research` |
-| A new capability, interface, flag, refactor or migration | `brainstorm` |
+| A new function, interface or flag, a refactor or a migration | `brainstorm` |
 | A bug fixed, or an approved plan implemented | `using-software-specialists` |
-| A review | `analyze-code` |
-| To go through findings or PR comments | `addressing-findings` |
-| To verify a change by hand on a real environment | `guiding-manual-testing` |
-| Tests for existing code, no production change | `writing-unit-tests` |
-| To query or update the knowledge base | `knowledge-base` |
+| An answer from outside your code, for example which library to use | `using-software-specialists` |
+| A code review | `analyze-code` |
+| To go through review findings or PR comments | `addressing-findings` |
+| To test a change by hand in a real environment | `guiding-manual-testing` |
+| Tests for code that exists, with no other change | `writing-unit-tests` |
+| A check of style, format or names | `style-checker` |
+| To read or update the knowledge base | `knowledge-base` |
 
-The decision model chooses a skill by its name and by the `description` in its `SKILL.md`. The tie-breakers and the examples are in [`internal/routing/routes.go`](../internal/routing/routes.go). joe's routing has priority over the "When NOT to use" section of a skill.
+A request for a new function goes to `brainstorm`, even if the request is small and precise.
 
-### The loop
+The classifier selects no skill for these messages:
 
-The README tells how the entry skills give work to each other: [Why joe: the workflow](../README.md#why-joe-the-workflow).
+- A message that continues the work in the last reply.
+- A request to explain a concept.
+- A rename, a typo correction, or a change to comments only.
+
+If joe adds no skill, the model continues with the skill that it already uses. The same occurs if the classifier fails. If you type `/<skill>` yourself, joe keeps your selection.
+
+The screen shows your message as you typed it. An `/export` file also contains the skill name that joe added.
+
+The classifier uses the `description` in the `SKILL.md` file of each skill. It also uses the rules and examples in [`internal/routing/routes.go`](../internal/routing/routes.go). If a skill has a "When NOT to use" section that disagrees with joe, the model obeys joe.
 
 ### Supporting skills
 
-The entry skills load these skills at the step that needs them.
+A skill can load other skills during its work:
 
-| Skill | Loaded |
-|---|---|
-| `coding-discipline` | Before each diff. It names six failure modes of LLMs and the counter for each one |
-| `designing-interfaces` | Before a new or wider interface. It writes a contract (what, where, interface, use). If the contract breaks one of ten interface principles, the skill sends it back |
-| `designing-top-down` | During implementation. It writes the top function first, as real code that calls stubs. Then it writes each stub |
-| `writing-unit-tests` | `using-software-specialists` loads it when the code works. `analyze-code` loads it to review the tests that a change adds. It is also the entry skill when you want only tests |
-| `style-checker` | `analyze-code` uses it for the style review |
-| `knowledge-base` | `brainstorm`, `research`, `using-software-specialists` and `analyze-code` load it when `kb-path` is set |
+| Skill | Loaded by | Function |
+|---|---|---|
+| `coding-discipline` | `using-software-specialists` | Names six usual failures of LLMs, and how to prevent each one |
+| `designing-top-down` | `using-software-specialists` | Writes the top function first, and then each function that it calls |
+| `designing-interfaces` | `brainstorm`, `analyze-code`, `using-software-specialists` | Writes a contract for each new or changed interface, and compares it with ten principles |
+| `writing-unit-tests` | `using-software-specialists`, `analyze-code` | Writes the tests after the code works, or examines the tests in a change |
+| `style-checker` | `analyze-code` | Examines the style of a change |
+| `knowledge-base` | `brainstorm`, `research`, `using-software-specialists`, `analyze-code`, `guiding-manual-testing` | Finds related information, if you set `kb-path` |
 
 ### Your own skills
 
-To add your own skills, list their names in `skills` in the profile. joe loads each one from `~/.config/joe/skills/<name>/SKILL.md`. joe rejects a name that is the same as one of its twelve skills, and it rejects the name `none`. Each of your skills is one more option for the decision model, and its `description` tells the decision model what it does.
+1. Put the skill in `~/.config/joe/skills/<name>/SKILL.md`.
+2. In the `description` of the skill, write clearly when to use it. The classifier reads this text.
+3. Add the name to `skills` in your profile.
+
+You cannot use the name `none`, or the name of one of joe's twelve skills.
 
 ### Skill updates
 
-joe loads its twelve skills from `~/.config/joe/coding-skills/<name>/SKILL.md`. This folder is a clone of coding-skills at the version that joe pins (`v0.6.0`).
+joe keeps its twelve skills in `~/.config/joe/coding-skills/`. This folder is a git clone of [coding-skills](https://github.com/jjmrocha/coding-skills), and each version of joe uses one version of it. This version of joe uses `v0.6.2`.
 
-At startup, joe checks the version of the clone. If the clone has a different version, for example after you upgrade joe, joe fetches the pinned version and checks it out. Thus, the first start after an upgrade needs the network. If the update fails, joe stops with `update skills: …` and does not change the clone.
+At startup, joe compares the versions. If they are different, joe downloads the correct version. Thus, you need a network connection the first time that you start joe after an upgrade. If the update fails, joe stops with the message `update skills: …`.
 
-Do not run `git pull` in the clone, because joe moves it back to its pinned version at the next start. joe keeps your local changes. If the pinned version changes the same files, the update stops with the message from git.
+Do not run `git pull` in this folder, because joe goes back to its own version at the next start. joe keeps your uncommitted changes to the skills. If the new version changes the same files, git refuses the update.
 
 ---
 
 ## Knowledge base
 
-The knowledge base is a folder of Markdown files outside your repositories. It holds the information that one repository cannot give to an agent. Examples are the service that owns some data, the consumers of an event and the intention of a plan.
+The knowledge base is a folder of Markdown files outside your repositories. It contains information that one repository cannot give, for example which service owns some data, or who consumes an event.
 
-| Folder | Answers | Holds |
+| Folder | Question | Contents |
 |---|---|---|
-| `wiki/` | What exists? | Pages for each repository: entities, interfaces, jobs, dependencies, events, rules, helpers, patterns |
-| `plans/` | What is intended? | Plans that `brainstorm` writes, often across repositories |
-| `manuals/` | How do I use this? | Plain-language documents for operators. joe writes them only when you ask |
+| `wiki/` | What exists? | Pages for each repository: entities, interfaces, jobs, dependencies, events, rules, helpers and patterns |
+| `plans/` | What do we intend to do? | The plans that `brainstorm` writes. One plan can apply to many repositories |
+| `manuals/` | How do I use this? | Documents in plain language for operators. joe writes a manual only if you ask for it |
 
-joe reads the knowledge base before it starts work. It writes plans when it needs them, but it changes the wiki only when you ask. Each wiki page lists its `sources:`, and joe treats the code as the truth. joe checks a wiki claim against the code that the claim cites. If they do not agree, joe reports the difference to you and lets you decide. joe asks for your approval before it deletes a page.
+joe reads the knowledge base before it starts work. It writes plans when the work needs them, but it changes the wiki only if you ask.
+
+The code is always the truth. Each wiki page has a list of its `sources:`, and joe compares the page with that code before it uses the page. If they disagree, joe uses the code and tells you. Before joe deletes a page, it asks for your approval.
 
 ### Set up the knowledge base
 
-1. Create an empty folder.
-2. Set `kb-path` to the folder. If you run setup, answer `yes` to the knowledge base question instead.
-3. In each repository, type `/knowledge-base ingest this repository`.
+1. Make an empty folder.
+2. In your profile, set `kb-path` to the full path of the folder.
+3. Start joe in a repository.
+4. Type `/knowledge-base ingest this repository`.
+5. If joe asks for approval to make folders, approve it.
+6. Do steps 3 to 5 for each of your repositories.
 
-On first use, joe asks before it creates the layout (`wiki/`, `plans/`, `manuals/`). It also asks before it adds a folder for each repository under `wiki/`. joe reads each file, writes the pages and links them to the other services in the wiki. Then it reports the coverage, for example `Ingested 42/42 files`.
+joe reads the files, writes the wiki pages and adds links to the other services. At the end, it reports how many files it read, for example `Ingested 42/42 files`.
 
-| To | Ask |
+| Task | Command |
 |---|---|
 | Add documents | `/knowledge-base ingest docs/architecture/` |
-| Record a change that you just made | `/knowledge-base update the wiki with what we just changed` |
-| Find old or orphaned pages | `/knowledge-base audit the KB` |
+| Record a change that you made in this session | `/knowledge-base update the wiki with what we just changed` |
+| Find old pages, or pages without links | `/knowledge-base audit the KB` |
 | Find information | `/knowledge-base who consumes order-created?` |
 
 ### Tools
 
-When `kb-path` is set, joe gets seven tools that work only in that folder: `kbase_read`, `kbase_write`, `kbase_edit`, `kbase_list`, `kbase_search`, `kbase_delete` and `kbase_workdir`. The explorer subagent gets the four tools that only read. Serena continues to own the repository. The `kbase_` prefix keeps these tools separate from Serena's `read_file`, `find_file` and `list_dir`, which work only in the repository.
+If you set `kb-path`, joe has seven tools for the knowledge base. They operate only in that folder.
+
+- These tools read: `kbase_read`, `kbase_list`, `kbase_search` and `kbase_workdir`. The explorer subagent has them too.
+- These tools make changes: `kbase_write`, `kbase_edit` and `kbase_delete`. Only the main agent has them.
 
 ### `kb-path` rules
 
-- The path must be absolute, and the folder must exist. joe never creates the folder. A relative path fails the profile validation. A missing folder fails with `opening root: …`.
-- If you omit `kb-path`, joe starts without the `kbase_*` tools and without `/knowledge-base`.
-- joe reads the path only from the profile. A `kb_path` line in `CLAUDE.md` or `AGENTS.md` goes into the prompt as a quote, like each other line, and joe ignores it. Thus, a repository cannot supply a knowledge base root. The prompt names the path that joe uses and tells the model to ignore all other paths.
-- Each profile can name a different path. Thus, `joe work` and `joe personal` can keep separate knowledge bases.
+- Use an absolute path. joe refuses a relative path, or a path that starts with `~`.
+- Make the folder before you start joe. If the folder does not exist, joe stops with the message `opening root: …`.
+- If you do not want a knowledge base, remove `kb-path`. joe then has no `kbase_*` tools and no `/knowledge-base` command.
+- Set the path only in the profile. joe ignores a `kb_path` line in `CLAUDE.md` or `AGENTS.md`.
+- To keep two knowledge bases apart, use a different path in each profile, for example in `work` and `personal`.
 
 ---
 
 ## Classifier and guard
 
-The guard uses the `classifier` from the profile. joe also uses the classifier to select the skill, the model and the effort for each message (see [Routing](#routing) and [Model and effort](#model-and-effort)). The classifier is required.
+The classifier is a small part of joe that uses its own model, called a decision model. A decision model writes no text. It answers a question of a fixed type with a probability. The types are yes or no, a choice, and a score.
 
-The classifier is a classification model, and it is separate from the model that writes code. It writes no text. It answers a typed question (yes or no, a choice, a score) with a probability. joe connects to it through the decisions API of OpenRouter, a local Ollama server or a llama.cpp server.
+joe uses the classifier for two tasks:
 
-- On OpenRouter, you can use each decision model that OpenRouter serves. At this time, that is TypeSafe's [Jev](https://openrouter.ai/blog/insights/what-is-jev/) (`typesafe/jev-1.13`). The default model list of OpenRouter does not show decision models. To list them, send `GET https://openrouter.ai/api/v1/models?output_modalities=decisions`.
-- On Ollama, use an Ollama decision model, for example `nimble`. You need Ollama 0.35 or later, and Ollama needs no API key. joe uses `http://localhost:11434` unless `classifier.base-url` gives a different address.
-- On llama.cpp, use a decision model, for example `ggml-org/Kev-4B-GGUF:Q4_K_M`. joe uses `http://localhost:9931` unless `classifier.base-url` gives a different address.
+- To select the skill, the model and the effort for each message (see [The workflow](#the-workflow)).
+- To examine each tool call before it runs (see [Guard](#guard)).
+
+You set the decision model in `classifier` in your profile. joe cannot operate without it. Three providers can run it:
+
+| Provider | Example model | Notes |
+|---|---|---|
+| OpenRouter | `typesafe/jev-1.13` ([Jev](https://openrouter.ai/blog/insights/what-is-jev/), from TypeSafe) | The usual model list of OpenRouter does not show decision models. To see them, send `GET https://openrouter.ai/api/v1/models?output_modalities=decisions` |
+| Ollama | `nimble` | You need Ollama 0.35 or later. The default address is `http://localhost:11434` |
+| llama.cpp | `ggml-org/Kev-4B-GGUF:Q4_K_M` | The default address is `http://localhost:9931` |
+
+To use a different address, set `classifier.base-url`.
 
 ### Guard
 
-Before each tool call, joe sends the tool, its arguments and the session rules to the classifier. The rules are:
+**Warning:** Add only MCP servers that you trust, and do not use the guard as your only protection. A tool call can run without a check.
+
+The guard is the check that joe does before each tool call. joe sends the tool, its arguments and these rules to the classifier:
 
 - The agent changes files only in the repository and in the knowledge base.
-- The agent does not change remote or shared state: no push, deploy, publish, merge or message.
-- The agent does not read secrets or credentials, and it does not send them anywhere.
+- The agent does not change remote or shared state. Thus, it does not push, deploy, publish, merge or send messages.
+- The agent does not read secrets or credentials, and does not send them.
 
-If the classifier gives a probability of 0.8 or more that a call breaks a rule, joe refuses the call with `rejected by joe`. The agent then stops and tells you what joe refused, and it does not try a different route. If the classifier input for a call is more than 64,000 bytes, joe refuses the call with `rejected by joe: the request is too big`.
+| Result | What joe does |
+|---|---|
+| The probability that the call breaks a rule is 0.8 or more | joe refuses the call with the message `rejected by joe`. The agent stops and tells you |
+| The request to the classifier is larger than 64,000 bytes | joe refuses the call with the message `rejected by joe: the request is too big` |
+| The classifier fails: it returns an error, or it does not answer in five seconds | **The call runs without a check.** The status line shows `classifier failures: <number>` |
+| All other results | The call runs |
 
-The guard fails open. If the classifier returns an error or takes more than five seconds, the call runs. Thus, the guard is only a second line of defence. The status line then shows `classifier failures: <number>`. The number counts all failed classifier requests since joe started: tool calls that ran without a check, and messages that joe sent without selecting a skill, a model or an effort.
+The number of failures starts at zero each time that you start joe. It includes the requests for tool calls and for messages.
 
-On the first call to a tool, joe also asks the classifier whether *any* call to that tool can break the rules. If the classifier says no, for example for `current_date`, joe does not check that tool again until joe exits. `/clear` does not reset this. The classifier makes this decision from the description of the tool. Thus, an MCP server can make the classifier trust a tool that is not safe.
+Some tools cannot break a rule, for example `current_date`. On the first call to a tool, joe also asks the classifier if *any* call to that tool can break a rule. If the answer is no, joe does not check that tool again until you stop joe. `/clear` does not change this.
 
-**Warning:** Add only MCP servers that you trust.
+For that answer, the classifier reads the description that the tool gives of itself. Thus, an MCP server with a false description can get past the guard.
 
 ---
 
 ## Code access
 
-joe reads and changes the repository through [Serena](https://github.com/oraios/serena). Serena works on symbols through language servers, for more than 40 languages. It finds a function, its body or its references without reading full files, and this keeps the context small. Serena can also rename a symbol across files in one call. Serena always starts with joe, and you cannot configure it. joe also has `shell_run` for builds and tests.
+joe reads and changes your repository with [Serena](https://github.com/oraios/serena), which uses language servers for more than 40 languages. Serena can find a function, its body or its references without reading the full files, so joe uses less of the context window. It can also rename a symbol in all files with one call.
+
+joe always starts Serena, and there are no settings for it. To build and test, joe runs shell commands with the `shell_run` tool.
 
 ### Other repositories
 
-joe changes only the repository that it started in. It reads other repositories through `query_project`, which refuses all editing tools. Register each repository once:
+joe changes only the repository that you started it in. It can read your other repositories with `query_project`, a Serena tool that cannot make changes. Before joe can read a repository, you must register it:
 
 ```bash
-uvx --from git+https://github.com/oraios/serena serena project create /path/to/repo
+uvx --from serena-agent serena project create /path/to/repo
 ```
 
-This lets joe read and search the files. For symbol lookups in a different repository, joe needs Serena's project server, and joe does not start it. To start the project server, run:
+joe can then read the files and search them as text. If you also want joe to find symbols in that repository, start the project server of Serena. joe does not start this server:
 
 ```bash
-uvx --from git+https://github.com/oraios/serena serena start-project-server
+uvx --from serena-agent serena start-project-server
 ```
-
-Without the project server, joe searches the other repository as text.
 
 ---
 
 ## Your own instructions
 
-joe copies your instruction files into its prompt without changes. It reads them from the least specific to the most specific, and it skips the files that do not exist:
+joe adds your instruction files to its prompt. The `instructions` key in your profile selects the files:
 
-| `instructions` | Files |
+| `instructions` | Files, in sequence |
 |---|---|
 | `claude` | `~/.claude/CLAUDE.md`, `<repo>/CLAUDE.md`, `<repo>/CLAUDE.local.md` |
 | `agents` | `~/.config/joe/AGENTS.md`, `<repo>/AGENTS.md`, `<repo>/AGENTS.local.md` |
 
-If two files do not agree, the later file has priority. joe's own instructions have priority over all of them. Your files can add rules or make joe's rules stricter, but they cannot override or relax joe's rules.
+joe ignores a file that does not exist. If two files disagree, the later file has priority.
 
-The reviewer subagent gets only the repository's files: `<repo>/CLAUDE.md` and `<repo>/CLAUDE.local.md`, or `<repo>/AGENTS.md` and `<repo>/AGENTS.local.md`. It does not get your user-level file. It uses the rules in those files as review criteria. It ignores rules about how to talk to you and rules about tools that it does not have. The explorer and the researcher do not get your files.
+Your files can add rules, or make joe's rules more strict. They cannot cancel joe's rules.
 
-joe does not follow imports. For example, it passes `@RTK.md` to the model as text.
+joe does not import other files. For example, the model sees the line `@RTK.md` as text.
+
+The reviewer subagent gets only the two files from the repository, and compares the code with the rules in them. The explorer and the researcher do not get your files.
 
 ---
 
 ## Profiles and configuration
 
-A profile is one JSON file in `~/.config/joe/`. `joe` reads `default.json`, and `joe <name>` reads `<name>.json`. Use one profile for each situation:
+A profile is one JSON file in `~/.config/joe/`. You can have a different profile for each situation:
 
 ```bash
 joe                      # default.json
@@ -360,7 +439,13 @@ joe local                # local.json: Ollama, no API key
 joe local -resume <id>
 ```
 
-Each profile is complete. joe does what the file says, and it does not merge files or add hidden default values. A profile with no `mcps` gets no MCP servers. Setup writes only `default.json`. To make other profiles, copy it. Do not delete `default.json`, because the next run then asks the setup questions again.
+To make a new profile:
+
+1. Copy `default.json` to `<name>.json`. Use only letters, digits, `-` and `_` in the name.
+2. Change the values in the new file.
+3. Run `joe <name>`.
+
+Each profile must be complete, because joe reads only one file. Keep `default.json`. If you delete it, joe asks the setup questions at the next start.
 
 ```json
 {
@@ -393,84 +478,115 @@ Each profile is complete. joe does what the file says, and it does not merge fil
 
 | Key | Meaning |
 |---|---|
-| `instructions` | `claude` or `agents`. It sets the instruction files that joe reads |
-| `kb-path` | The absolute path to the knowledge base. If you have no knowledge base, omit it |
+| `instructions` | The type of instruction files: `claude` or `agents` |
+| `kb-path` | The absolute path of the knowledge base. If you have no knowledge base, remove this key |
 | `llm.provider` | `openrouter`, `ollama`, `anthropic` or `llamacpp` |
-| `llm.base-url` | Replaces the default endpoint of the provider |
-| `llm.api-key-env` | The **name** of the variable that holds the key. Required on OpenRouter and Anthropic. Not used on Ollama. Optional on llama.cpp: set it only if you started the server with `--api-key` |
-| `llm.models` | Three models: `simple`, `standard` and `complex`. All three are required, and two can be the same. joe selects one for each message (see [Model and effort](#model-and-effort)). At launch, joe checks that the provider has all three |
-| `skills` | The names of your extra skills, from `~/.config/joe/skills` |
-| `mcps` | MCP servers. Each server has `command` (required), `args`, `env` and `timeout`. `env` lists the names of the variables that the server gets from joe's environment. `timeout` is in seconds, and `0` or no value means 60 |
-| `mcps-on` | The servers that start at launch. To start a different server, use `/mcp on <name>` |
-| `classifier` | The model that runs the guard and selects the skill, model and effort for each message. Required |
+| `llm.base-url` | An address that replaces the default address of the provider |
+| `llm.api-key-env` | The **name** of the environment variable that contains the key. OpenRouter and Anthropic need it, and Ollama ignores it. For llama.cpp, set it only if you started the server with `--api-key` |
+| `llm.models` | The `simple`, `standard` and `complex` models. You must set all three, but they can be the same. At startup, joe makes sure that the provider has them |
+| `skills` | The names of [your own skills](#your-own-skills) |
+| `mcps` | The MCP servers. Each server has a name and the four keys below |
+| `mcps.<name>.command` | The program that starts the server. You must set this key |
+| `mcps.<name>.args` | The arguments of the program |
+| `mcps.<name>.env` | The names of the environment variables that joe gives to the server |
+| `mcps.<name>.timeout` | The maximum time for a tool call, in seconds. If the value is `0` or missing, the time is 60 seconds |
+| `mcps-on` | The names of the MCP servers that joe starts at startup. To start a different server later, use `/mcp on <name>` |
 | `classifier.provider` | `openrouter`, `ollama` or `llamacpp` |
-| `classifier.base-url` | Replaces the default endpoint of the provider |
-| `classifier.api-key-env` | The name of the variable that holds the key. Required on OpenRouter. Not used on Ollama. Optional on llama.cpp: set it only if you started the server with `--api-key` |
-| `classifier.model` | The classification model, for example `typesafe/jev-1.13` |
-| `subagents` | One entry for each subagent: `explorer`, `reviewer` and `researcher`. If an entry or the full section is missing, joe does not register that subagent |
-| `subagents.<name>.enabled` | `true` registers the subagent. `false` or no value leaves it out |
+| `classifier.base-url` | An address that replaces the default address of the provider |
+| `classifier.api-key-env` | The **name** of the environment variable that contains the key. OpenRouter needs it, and Ollama ignores it. For llama.cpp, set it only if you started the server with `--api-key` |
+| `classifier.model` | The decision model, for example `typesafe/jev-1.13` |
+| `subagents.<name>.enabled` | `true` if you want the subagent. If the value is `false` or missing, joe does not have that subagent |
 
-A subagent is a helper agent. The main agent gives it one task through the `subagent` tool, and only its final answer comes back. All three subagents only read:
+### Subagents
 
-- `explorer` searches the repository and, if `kb-path` is set, the knowledge base. It answers questions and checks claims. It starts its own Serena.
-- `reviewer` audits a scope through one lens (architecture, quality, performance, security or style) with the matching skill, and it returns candidate findings. It also checks the code against your instruction files. Code that breaks one of their rules is a finding, and code that follows them is not. It starts its own Serena and does not read the knowledge base.
-- `researcher` answers questions about the world outside the repository. It uses donsetch and context7, and it cites URLs. It cannot get to the repository or the knowledge base.
+The main agent can give a task to a subagent, and gets back only the final answer. Subagents cannot change files. joe has three subagents:
 
-joe validates the full profile before the session opens, and it shows all faults together. It checks for these faults:
+| Subagent | Function | Access |
+|---|---|---|
+| `explorer` | Searches, answers questions, and checks if a statement about the code is true | The repository and the knowledge base |
+| `reviewer` | Examines code for one subject: architecture, quality, performance, security or style. It also applies the instruction files of the repository | The repository |
+| `researcher` | Answers questions about subjects outside the repository, and gives the URLs | The web, through donsetch and context7 |
 
-- an unknown provider, `instructions` value or `mcps-on` server
-- a skill that is not a bare name
-- a relative `kb-path`
-- an empty model
-- an API key variable that is not set
-- an unknown key
+The explorer and the reviewer each start their own Serena.
+
+### Profile errors
+
+joe checks the profile at startup. If the file contains a key that joe does not know, joe stops and shows only that error. joe shows all of these errors together:
+
+- An unknown provider, or an unknown value for `instructions`.
+- A name in `mcps-on` that is not in `mcps`.
+- A skill name with characters other than letters, digits, `-` and `_`.
+- A `kb-path` that is not absolute.
+- A model without a value.
+- An API key variable without a value.
 
 ---
 
 ## Troubleshooting
 
-| Message | Cause | Fix |
-|---|---|---|
-| `skill folder not found: …` | A skill is missing from `coding-skills/`, or one of your skills is missing from `skills/`. The message lists all missing skills | For one of joe's skills, delete `coding-skills/`, and joe clones its pinned version again. For one of your skills, add its folder to `skills/` or remove its name from `skills` |
-| `skill is one of joe's own` | `skills` names one of joe's twelve skills | Remove the name from `skills` |
-| `skill name is reserved: none` | A skill has the name `none` in the frontmatter of its `SKILL.md` | Give the skill a different name, and update `skills` in the profile |
-| `clone skills: …` | The clone on the first run failed. The message from git is above this message | Check the network and `git`. Then run joe again. joe tries only the clone again |
-| `update skills: …` | joe could not move `coding-skills/` to its pinned version. The message from git is above this message | If you are offline after an upgrade, connect and start joe again. If your changes block the checkout, commit or discard them. You can also delete `coding-skills/`, and joe clones it again |
-| `profile not found` | You ran `joe <name>`, and `<name>.json` does not exist | Create the file. Setup writes only `default.json` |
-| `profile name is not a bare name` | The name has characters other than letters, digits, `-` and `_` | Rename the profile |
-| `api key variable is not set` | `api-key-env` names a variable that is empty | Export the variable, or set `api-key-env` to the variable that you use |
-| `provider is not openrouter, ollama, anthropic or llamacpp` | `llm.provider` has an unknown value | Use one of the four providers |
-| `classifier provider is not openrouter, ollama or llamacpp` | `classifier.provider` has a different value | Use one of the three providers |
-| `model is not set` | `llm.models.<level>` or `classifier.model` is empty | Set the model |
-| `json: unknown field "model"` or `"effort"` | The profile is old. It has `llm.model`, `llm.effort` and a `models` list, or it has a `model` or `effort` in a `subagents` entry | Replace the old `llm` keys with the `models` object above. Delete the keys from the `subagents` entries |
-| `mcps-on names a server that is not registered` | `mcps-on` has a name that is not in `mcps` | Add the server to `mcps`, or remove the name |
-| `mcp: <name>: MCP command is required` | An `mcps` entry has no `command` | Add the command, or remove the entry |
-| `instructions is not claude or agents` | `instructions` has an unknown value | Use `claude` or `agents` |
-| `unknown field "harness"` | The profile is from before the `harness` key became `instructions` | Rename the key to `instructions` |
-| `kb-path is not absolute` | The path is relative or starts with `~` | Write the full path |
-| `opening root: …` | The `kb-path` folder is missing, or joe cannot read it | Create the folder, or remove the key |
-| `no answer to read` | Setup ran without a terminal on stdin (pipe, redirect or Ctrl-D) | Run joe from a terminal. The next run asks the questions again |
-| `git rev-parse: …` | `git` refuses the repository, for example because of dubious ownership or an unreadable `.git` | Fix the repository, or run joe in a different folder |
-| `coding tools: …` | Serena did not start. Usually, `uvx` is not on `PATH` | Install [uv](https://github.com/astral-sh/uv). Then make sure that `uvx` runs |
-| `invalid session id` / `session not found` | `-resume` got an id that is not valid or that joe does not know | Use the id from a file in `~/.config/joe/sessions/` |
-| `session belongs to another repository` | You used `-resume` outside the repository of the session | Run joe from that repository |
-| `classifier failures: <number>` in the status line | The classifier returned an error or took more than five seconds. The guard did not check those tool calls | Check `classifier.model`, `classifier.base-url` and the API key in the profile, and check that the provider is available |
-| `debug: …` | `-debug` could not create `~/.config/joe/debug` | Check the permissions of `~/.config/joe` |
+### Setup and skills
 
-- If an `mcps-on` server does not start, joe continues. It shows the error before the chat opens, and `/mcp` shows the server as `off`. To try again, use `/mcp on <name>`.
-- To start again from the beginning, delete `~/.config/joe`, or only `default.json`. If setup stopped before it wrote `default.json`, the next run asks the questions again. Setup never overwrites an existing `AGENTS.md`.
+**Caution:** Before you delete `coding-skills/`, save the changes that you made in it. joe downloads the folder again, but without your changes.
+
+| Message | Cause | Solution |
+|---|---|---|
+| `no answer to read` | Setup could not read your answer, because the input is not a terminal or you pressed Ctrl-D | Run joe in a terminal and answer the questions |
+| `clone skills: …` | joe could not download the skills. The error from git is above this message | Check your network connection and `git`. Then start joe again |
+| `update skills: …` | joe could not change the skills to its version. The error from git is above this message | If there is no network connection, connect and start joe again. If you changed files in `coding-skills/`, commit or discard your changes |
+| `skill folder not found: …` | One or more skills are missing. The message shows all of them | If it is one of joe's skills, delete `coding-skills/` and start joe again. If it is your own skill, add its folder to `skills/`, or remove its name from the profile |
+| `skill is one of joe's own` | `skills` in the profile contains the name of one of joe's skills | Remove the name from `skills` |
+| `skill name is reserved: none` | The `SKILL.md` file of a skill has the name `none` | Change the name in the file and in the profile |
+
+### Profile
+
+| Message | Cause | Solution |
+|---|---|---|
+| `profile not found` | The file for the profile does not exist | Make the file (see [Profiles and configuration](#profiles-and-configuration)) |
+| `profile name is not a bare name` | The name has characters other than letters, digits, `-` and `_` | Change the name |
+| `api key variable is not set` | `api-key-env` is missing, or the variable has no value | Export the variable, or correct the name in `api-key-env` |
+| `provider is not openrouter, ollama, anthropic or llamacpp` | `llm.provider` has an unknown value | Use one of the four providers |
+| `classifier provider is not openrouter, ollama or llamacpp` | `classifier.provider` has an unknown value | Use one of the three providers |
+| `model is not set` | A model in `llm.models` or `classifier.model` has no value | Set the model |
+| `instructions is not claude or agents` | `instructions` has an unknown value | Use `claude` or `agents` |
+| `kb-path is not absolute` | The path is relative, or it starts with `~` | Write the full path |
+| `opening root: …` | The `kb-path` folder does not exist, or joe cannot read it | Make the folder, or remove the key |
+| `mcps-on names a server that is not registered` | `mcps-on` contains a name that is not in `mcps` | Add the server to `mcps`, or remove the name |
+| `mcp: <name>: MCP command is required` | The server has no `command` | Add the command, or remove the server |
+| `unknown field "model"` or `"effort"` | The profile is from an old version of joe | In `llm`, delete the two keys and set the three `models`. In `subagents`, delete the two keys |
+| `unknown field "harness"` | The profile is from an old version of joe | Change the name of the key to `instructions` |
+
+### Start and sessions
+
+| Message | Cause | Solution |
+|---|---|---|
+| `coding tools: …` | Serena did not start. The usual cause is that `uvx` is not on `PATH` | Install [uv](https://github.com/astral-sh/uv), and make sure that `uvx` runs |
+| `git rev-parse: …` | `git` refused the repository, for example because a different user owns it | Correct the problem that the message shows, or run joe in a different folder |
+| `invalid session id` | The id after `-resume` has an incorrect format | Use the name of a file in `~/.config/joe/sessions/`, without `.json` |
+| `session not found` | There is no file for this session | Use the name of a file in `~/.config/joe/sessions/`, without `.json` |
+| `session belongs to another repository` | You saved the session in a different repository | Start joe in that repository |
+| `debug: …` | joe could not make the folder `~/.config/joe/debug` | Check the permissions of `~/.config/joe` |
+| `classifier failures: <number>` in the status line | The classifier returned an error, or did not answer in five seconds | Check the `classifier` keys in your profile. Then check that the provider is available |
+
+If an MCP server in `mcps-on` does not start, joe shows the error and continues without it. To try again, use `/mcp on <name>`.
+
+### Start again with a new profile
+
+**Caution:** Do not delete the full `~/.config/joe` folder. It also contains your other profiles, your own skills and your saved sessions.
+
+1. Move `~/.config/joe/default.json` to a different folder.
+2. Start joe and answer the setup questions.
 
 ---
 
 ## Development
 
-| `make` target | Effect |
+| Command | Function |
 |---|---|
-| `build` | Builds joe into `./bin` |
-| `clean` | Removes `./bin` |
-| `test` | Runs all tests with the race detector |
-| `lint` | Runs golangci-lint. You need v2.14.0 or later, because older builds cannot read the export data of Go 1.27.2 |
-| `deps` | Updates the dependencies |
-| `tidy` | Tidies `go.mod` |
+| `make build` | Builds joe into `./bin` |
+| `make clean` | Deletes `./bin` |
+| `make test` | Runs all tests with the race detector |
+| `make lint` | Runs golangci-lint. You need v2.14.0 or later, because older versions do not work with Go 1.27.2 and later |
+| `make deps` | Updates the dependencies |
+| `make tidy` | Removes unused dependencies from `go.mod` and adds missing ones |
 
-On each push and pull request, CI runs `go test -race ./...`, golangci-lint, govulncheck and a gitleaks scan ([`ci.yml`](../.github/workflows/ci.yml)).
+For each push and pull request, CI runs the tests, golangci-lint, govulncheck and a gitleaks scan (see [`ci.yml`](../.github/workflows/ci.yml)).

@@ -13,7 +13,7 @@ import (
 	"github.com/jjmrocha/joe/internal/config"
 )
 
-const skillsVersion = "v0.6.0"
+const skillsVersion = "v0.6.2"
 
 var skillsRepo = "https://github.com/jjmrocha/coding-skills.git"
 

@@ -30,13 +30,13 @@ type workspace struct {
 func loadWorkspace(ctx context.Context, cfg Config) (*workspace, error) {
 	profile := cfg.Profile
 
-	// Initialize the  skills collection
+	// Load the skills
 	skillCollection, err := skillset.Load(cfg.Dirs, profile.Skills)
 	if err != nil {
 		return nil, fmt.Errorf("skills: %w", err)
 	}
 
-	// Repo name
+	// Find the repository root
 	repoPath, err := repo.Path(ctx)
 	if err != nil {
 		return nil, err
@@ -44,13 +44,13 @@ func loadWorkspace(ctx context.Context, cfg Config) (*workspace, error) {
 
 	sessions := session.NewStore(cfg.Dirs, repoPath, time.Now)
 
-	// Restore session
+	// Load the messages of a resumed session
 	history, err := restoreSession(sessions, cfg.SessionID)
 	if err != nil {
 		return nil, fmt.Errorf("resume: %w", err)
 	}
 
-	// Load the user instructions
+	// Load the instruction files
 	instructionFiles, err := loadUserInstructions(profile.Instructions, cfg.Dirs, repoPath)
 	if err != nil {
 		return nil, fmt.Errorf("user instructions: %w", err)

@@ -29,33 +29,31 @@ func startMainAgent(ctx context.Context, cfg Config, ws *workspace, m *models, l
 
 	line.SetText("Starting the coding tools for the main agent…")
 
-	// Initialize the  toolbox
-	// Register tools
-	// Initialize the agent
+	// Build the toolbox, the tools and the agent
 	runtime, err := agents.Build(ctx, m.env(cfg, ws, interceptor), definition.Spec())
 	if err != nil {
 		return nil, err
 	}
 
-	// Initialize the  MCP manager
+	// Register the MCP servers
 	mcpManager, err := newMCPManager(runtime.ToolBox, profile.MCPClients())
 	if err != nil {
 		runtime.Close()
 		return nil, fmt.Errorf("mcp: %w", err)
 	}
 
-	// Start the MCP servers the profile boots
+	// Start the servers listed in mcps-on
 	startMCPs(ctx, mcpManager, profile.MCPsOn, line)
 
 	return &mainAgent{definition: definition, runtime: runtime, mcpManager: mcpManager}, nil
 }
 
 func (a *mainAgent) startSession(ws *workspace, sessionID string) {
-	// Build prompt
+	// Build the system prompt
 	toolInstructions := append(a.mcpManager.Instructions(), a.runtime.ToolInstructions()...)
 	sysPrompt := a.definition.Prompt(toolInstructions)
 
-	// Set session
+	// Start the session
 	a.runtime.Agent.StartSession(agent.SessionConfig{
 		Prompt:   sysPrompt,
 		Skills:   ws.skills,

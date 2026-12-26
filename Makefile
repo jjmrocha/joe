@@ -7,7 +7,7 @@ help:
 	@echo "Targets:"
 	@echo "  build        Build joe into ./bin"
 	@echo "  clean        Remove the build output in ./bin"
-	@echo "  test         Run all tests"
+	@echo "  test         Run all tests with the race detector"
 	@echo "  lint         Run golangci-lint"
 	@echo "  deps         Update dependencies"
 	@echo "  tidy         Tidy go.mod"

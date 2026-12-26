@@ -48,7 +48,7 @@ func Build(ctx context.Context, env Env, spec Spec) (*Runtime, error) {
 		return nil, err
 	}
 
-	// Initialize the agent
+	// Create the agent
 	ag, err := agent.New(ctx, env.Agent, env.LLM)
 	if err != nil {
 		toolkit.Close()
@@ -64,18 +64,18 @@ func (r *Runtime) Close() {
 }
 
 func OpenToolkit(ctx context.Context, env Env, spec Spec) (*Toolkit, error) {
-	// Initialize the skills collection
+	// Load the skills
 	skillCollection, err := loadSkills(env.Dirs, spec.Skills)
 	if err != nil {
 		return nil, fmt.Errorf("skills: %w", err)
 	}
 
-	// Initialize the toolbox
+	// Create the guarded toolbox
 	toolBox := tools.NewToolBox()
 
 	guard.Protect(toolBox, env.Classifier, spec.Guard)
 
-	// Register tools
+	// Register the tools
 	opened, err := openToolSets(ctx, toolBox, env, spec.Tools)
 	if err != nil {
 		return nil, err

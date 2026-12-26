@@ -44,7 +44,7 @@ func LoadRepository(kind Kind, repoPath string) ([]Block, error) {
 }
 
 func readFile(path string) ([]byte, error) {
-	return os.ReadFile(path) //nolint:gosec // kind.files builds every path from fixed names and caller roots
+	return os.ReadFile(path) //nolint:gosec // kind.userFile builds the path from a fixed name and a caller root
 }
 
 func read(files []string, readFile func(string) ([]byte, error)) ([]Block, error) {

@@ -5,22 +5,22 @@ linters:
     # --- Logic & Bugs ---
     - errcheck       # unchecked errors
     - govet          # suspicious constructs
-    - staticcheck    # advanced static analysis (vet on steroids)
+    - staticcheck    # advanced static analysis
     - unused         # unused constants, variables, functions and types
     - errorlint      # incorrect error wrapping (errors.Is / errors.As)
     - wastedassign   # assignments whose value is never used
     - recvcheck      # receiver type consistency across methods
     - unconvert      # unnecessary type conversions
     # --- Style & Maintenance ---
-    - revive         # fast & configurable replacement for golint
+    - revive         # Go style rules
     - goconst        # repeated strings that could be constants
     - misspell       # commonly misspelled English words
     - nolintlint     # ill-formed or unnecessary nolint directives
-    - gocritic       # bugs, performance and style diagnostics
+    - gocritic       # bugs, performance and style
     - intrange       # for loops that could use integer range (Go 1.22+)
-    - modernize      # patterns simplifiable with newer Go stdlib
+    - modernize      # old patterns that newer Go can simplify
     # --- Security ---
-    - gosec          # source code security problems
+    - gosec          # security problems
 
   settings:
     govet:
@@ -34,7 +34,7 @@ linters:
 
   exclusions:
     rules:
-      # gosec is intentionally suppressed in tests for controlled error paths
+      # gosec is off in tests, because they trigger its rules on purpose
       - path: _test\.go
         linters:
           - gosec
@@ -42,7 +42,7 @@ linters:
 formatters:
   enable:
     - gofmt
-    - goimports  # correct formatting and import ordering
+    - goimports  # import order and unused imports
 
 issues:
   max-issues-per-linter: 0
