@@ -120,20 +120,27 @@ disagrees with the code, joe uses the code and tells you that the page is wrong.
 
 ### It checks tool calls before they run
 
-A second model, the classifier, compares tool calls with three rules:
+joe does not stop to ask you about each tool call. A second model, the classifier, compares the calls
+with three rules:
 
 - Files change only in your repository and your knowledge base.
 - Nothing remote changes, so there is no push, deploy or merge.
 - Secrets are not read or sent anywhere.
 
-joe refuses a call that the classifier is confident breaks a rule. If the classifier fails or takes
-more than five seconds, the call runs without the check, so do not use it as your only protection.
+joe refuses a call that the classifier is confident breaks a rule. Other calls run, which includes
+local commands and reading files outside the repository. If the classifier fails or takes more than
+five seconds, the call runs without the check, so do not use it as your only protection. The manual
+lists [what joe is allowed to do](docs/manual.md#what-joe-is-allowed-to-do).
 
 ### It uses your expensive model only for difficult work
 
-You name three models, from simple to complex. The classifier selects one for each message, together
-with the skill and how much the model must reason, and the line below each reply shows which one joe
-used. The classifier runs on a decision model, which answers typed questions with a probability and
+You name three models, from simple to complex. For each message, and for each task that it gives to a
+subagent, joe selects the model and how much that model must reason. A question about one file can go
+to a cheap model and come back quickly, and a difficult bug gets your best model without a command
+from you. The line below each reply shows what joe used.
+
+The classifier makes this selection, so the model that writes your code does not judge how difficult
+its own work is. It runs on a decision model, which answers typed questions with a probability and
 writes no text. You can use [Jev](https://openrouter.ai/blog/insights/what-is-jev/) through
 OpenRouter, or run a decision model on your own server.
 

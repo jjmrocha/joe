@@ -212,6 +212,12 @@ The classifier selects these two values for each message:
 - The model is `simple`, `standard` or `complex`, from `llm.models` in your profile.
 - The effort is `off`, `low`, `medium` or `max`. It sets how much the model reasons before it answers.
 
+joe makes the same selection for each task that the main agent gives to a subagent. There is no command to set the model or the effort. This selection has three benefits:
+
+- Easy work usually costs less and is faster, because it goes to a less expensive model and needs less reasoning.
+- Difficult work gets your most capable model, and you do not have to change a setting.
+- The classifier rates the work before it starts. The model that does the work does not rate it.
+
 If the model does not accept the selected effort, joe uses the next higher effort that the model accepts. If there is no higher effort, joe uses the highest effort that the model accepts. For a model that cannot reason, the effort is always `off`.
 
 joe uses the `standard` model with `medium` effort in these two conditions:
@@ -219,9 +225,7 @@ joe uses the `standard` model with `medium` effort in these two conditions:
 - The classifier fails (see [Guard](#guard)).
 - Your message is larger than 64,000 bytes. joe does not send such a message to the classifier.
 
-joe selects a model and an effort in the same way for each task that the main agent gives to a subagent. There is no command to set them.
-
-When the model changes, that message costs more. The provider has the conversation in its cache for the previous model only.
+There is also a disadvantage. When the model changes, that message costs more, because the provider has the conversation in its cache for the previous model only.
 
 The classifier reads the descriptions in [`internal/routing/levels.go`](../internal/routing/levels.go).
 
@@ -366,7 +370,9 @@ To use a different address, set `classifier.base-url`.
 
 **Warning:** Add only MCP servers that you trust, and do not use the guard as your only protection. A tool call can run without a check.
 
-The guard is the check that joe does before each tool call. joe sends the tool, its arguments and these rules to the classifier:
+The guard is the check that joe does before each tool call. It lets joe work without your approval for each call. The guard also applies to the subagents and to the tools of MCP servers.
+
+joe sends the tool, its arguments and these rules to the classifier:
 
 - The agent changes files only in the repository and in the knowledge base.
 - The agent does not change remote or shared state. Thus, it does not push, deploy, publish, merge or send messages.
@@ -384,6 +390,26 @@ The number of failures starts at zero each time that you start joe. It includes 
 Some tools cannot break a rule, for example `current_date`. On the first call to a tool, joe also asks the classifier if *any* call to that tool can break a rule. If the answer is no, joe does not check that tool again until you stop joe. `/clear` does not change this.
 
 For that answer, the classifier reads the description that the tool gives of itself. Thus, an MCP server with a false description can get past the guard.
+
+### What joe is allowed to do
+
+The guard refuses a call when the classifier decides that it breaks one of the three rules. The classifier can make mistakes, so do not read this table as a guarantee. joe has other rules in its prompt, and the guard does not check them. Those rules depend on the model.
+
+| Action | Control |
+|---|---|
+| Read files, also outside the repository, if they contain no secrets | Allowed |
+| Run local commands, for example a build or a test | Allowed |
+| Get information from the web | Allowed |
+| Change files in the repository or the knowledge base | Allowed. The prompt tells joe to show you a plan first, and to wait for your approval |
+| Stage or commit changes | The prompt tells joe to do this only if you ask |
+| Discard work that joe did not make, for example with `git reset --hard` | The prompt tells joe to do this only if you ask |
+| Change files in other locations | The guard refuses it |
+| Push, deploy, publish, merge or send messages | The guard refuses it |
+| Read secrets or send them | The guard refuses it |
+
+joe does not wait for your approval of a plan in two conditions. The first is a rename, a typo correction or a change to a comment. The second is when you already told joe to continue without questions.
+
+The classifier sees the tool call and the rules, but not your message. Thus, the guard refuses a push even if you asked for it. Do that step yourself.
 
 ---
 
